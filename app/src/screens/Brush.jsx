@@ -8,12 +8,15 @@ import { brushSong } from '../brush/song.js';
 // kid actually brushing; otherwise it simply waits. In test mode (from the
 // parent area) nothing is saved and the tracking numbers are always shown.
 
+// The main time is split evenly over these, in this order (30 s each with
+// the usual 2 minutes), then the fronts.
 const ZONES = [
-  { key: 'tl', label: 'Top teeth', side: 'left' },
-  { key: 'tr', label: 'Top teeth', side: 'right' },
-  { key: 'br', label: 'Bottom teeth', side: 'right' },
-  { key: 'bl', label: 'Bottom teeth', side: 'left' }
+  { key: 'tl', label: 'Top teeth', side: 'left', words: 'the top teeth on the left' },
+  { key: 'tr', label: 'Top teeth', side: 'right', words: 'the top teeth on the right' },
+  { key: 'bl', label: 'Bottom teeth', side: 'left', words: 'the bottom teeth on the left' },
+  { key: 'br', label: 'Bottom teeth', side: 'right', words: 'the bottom teeth on the right' }
 ];
+const SWITCH_MS = 5000; // how long "Switch!" stays up (in brushing time)
 const CHEERS = ['You\'re doing great!', 'Little circles!', 'Keep it up!', 'Sparkly teeth coming up!', 'Nice and gentle!', 'Brush brush brush!'];
 const GRACE_MS = 900; // a short stop doesn't pause right away
 
@@ -190,6 +193,10 @@ export default function Brush({ profile, testMode = false, onExit }) {
   const inFront = brushedMs >= mainMs;
   const zoneIndex = Math.min(3, Math.floor(brushedMs / (mainMs / 4)));
   const zone = inFront ? { key: 'front', label: 'Front teeth' } : ZONES[zoneIndex];
+  // Brushing time since this part started: "Start with…" / "Switch!" shows
+  // for the first few seconds of each part.
+  const intoZone = inFront ? brushedMs - mainMs : brushedMs - zoneIndex * (mainMs / 4);
+  const switching = phase === 'brushing' && intoZone < SWITCH_MS;
   const remaining = Math.max(0, Math.ceil((totalMs - brushedMs) / 1000));
   const pct = Math.min(1, brushedMs / totalMs);
   const R = 46;
@@ -198,7 +205,8 @@ export default function Brush({ profile, testMode = false, onExit }) {
   if (phase === 'starting') message = 'Getting the camera ready…';
   else if (pause === 'face') message = "👀 I can't see you! Look at the camera.";
   else if (pause === 'motion') message = '⏸ Keep that brush moving!';
-  else if (inFront) message = 'Close your teeth, big smile, and brush the fronts!';
+  else if (inFront) message = switching ? '🔄 Switch! Close your teeth, big smile, and brush the fronts!' : 'Close your teeth, big smile, and brush the fronts!';
+  else if (switching) message = zoneIndex === 0 ? `Start with ${zone.words}!` : `🔄 Switch! Now brush ${zone.words}!`;
   else message = CHEERS[cheer % CHEERS.length];
 
   return (
@@ -223,7 +231,8 @@ export default function Brush({ profile, testMode = false, onExit }) {
         <div className="zone-label">
           {zone.label}{zone.side && <> on <b>this side</b> {zone.side === 'left' ? '👈' : '👉'}</>}
         </div>
-        <div className={`brush-message ${pause ? 'warn' : ''}`}>{message}</div>
+        <div key={pause ? 'pause' : switching ? `switch-${zone.key}` : 'msg'}
+          className={`brush-message ${pause ? 'warn' : switching ? 'switch' : ''}`}>{message}</div>
         {songName && <div className="brush-song">🎵 {songName}</div>}
         {showInfo && status && (
           <div className="tracking-info">

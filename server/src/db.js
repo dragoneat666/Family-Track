@@ -606,6 +606,18 @@ const MIGRATIONS = [
     version INTEGER NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
+  `,
+  // Songs take turns: each kid works through every song in the group (pool 0
+  // = the songs in no group) before any plays again, and never gets the same
+  // one twice in a row (unless it's the only one).
+  `
+  CREATE TABLE song_rotation (
+    profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    pool INTEGER NOT NULL,
+    song_id INTEGER NOT NULL REFERENCES songs(id) ON DELETE CASCADE,
+    PRIMARY KEY (profile_id, pool, song_id)
+  );
+  ALTER TABLE profiles ADD COLUMN last_song_id INTEGER REFERENCES songs(id) ON DELETE SET NULL;
   `
 ];
 

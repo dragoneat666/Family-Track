@@ -326,14 +326,33 @@ app.put('/api/kids/:id/character', (req, res) => {
 
 app.get('/api/kids/:id/state', (req, res) => res.json(kidState(Number(req.params.id))));
 
-// A song to brush to, picked at random: from the group of the character the
-// kid is working on, or (none there) from the songs in no group. null: none.
+// A song to brush to: from the group of the character the kid is working
+// on, or (none there) from the songs in no group. null: none. Songs take
+// turns: a random one this kid hasn't had yet this time round, and when
+// they've had them all, a new round (never the last one again first, unless
+// it's the only song).
 app.get('/api/kids/:id/brush-song', (req, res) => {
   const p = profileRow(Number(req.params.id));
   const groupId = activeCharacter(p.id)?.group_id ?? null;
-  const pick = (where, ...args) => db.prepare(`SELECT * FROM songs WHERE ${where} ORDER BY random() LIMIT 1`).get(...args);
-  const s = (groupId && pick('group_id = ?', groupId)) || pick('group_id IS NULL');
-  res.json({ song: s ? songOut(s) : null });
+  const inGroup = groupId ? db.prepare('SELECT * FROM songs WHERE group_id = ?').all(groupId) : [];
+  const pool = inGroup.length ? groupId : 0;
+  const songs = inGroup.length ? inGroup : db.prepare('SELECT * FROM songs WHERE group_id IS NULL').all();
+  if (!songs.length) return res.json({ song: null });
+  const song = db.transaction(() => {
+    const had = new Set(db.prepare('SELECT song_id FROM song_rotation WHERE profile_id = ? AND pool = ?').all(p.id, pool).map((r) => r.song_id));
+    let left = songs.filter((s) => !had.has(s.id));
+    if (!left.length) {
+      db.prepare('DELETE FROM song_rotation WHERE profile_id = ? AND pool = ?').run(p.id, pool);
+      left = songs;
+    }
+    const last = profileRow(p.id).last_song_id;
+    if (left.length > 1) left = left.filter((s) => s.id !== last);
+    const s = left[Math.floor(Math.random() * left.length)];
+    db.prepare('INSERT OR IGNORE INTO song_rotation (profile_id, pool, song_id) VALUES (?, ?, ?)').run(p.id, pool, s.id);
+    db.prepare('UPDATE profiles SET last_song_id = ? WHERE id = ?').run(s.id, p.id);
+    return s;
+  })();
+  res.json({ song: songOut(song) });
 });
 
 // A kid's own brushing settings from tracking checks (see app brush/tuning.js).

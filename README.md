@@ -260,7 +260,9 @@ group), a random song from **No group**; with none there either, brushing is
 quiet as before. **＋ Add songs** takes several files at once (MP3, M4A, AAC,
 OGG, WAV or FLAC, up to 40 MB each); the name comes from the file name and
 can be changed. The song loops if it's shorter than the brush and stops while
-brushing is paused. The files are kept with the 3D files (not in the nightly
+brushing is paused. Songs take turns: each kid hears every song in the group
+before one plays again, and never the same song twice in a row (unless it's
+the only one). The files are kept with the 3D files (not in the nightly
 database backup), and each tablet keeps a copy after the first play.
 
 ### Each character's page
