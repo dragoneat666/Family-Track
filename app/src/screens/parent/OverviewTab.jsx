@@ -43,6 +43,10 @@ export default function OverviewTab({ onAuthLost }) {
                 ? `🪥 Brushed today ✓${k.brushesToday > 1 ? ` (${k.brushesToday}×)` : ''}`
                 : `🪥 Not brushed yet today${k.lastBrushed ? ` · last ${k.lastBrushed}` : ''}`}
             </div>
+            {k.streak?.streakDays > 0 && (k.streak.days > 0 || k.streak.on) && (
+              <div className="small">🔥 {k.streak.days} {k.streak.days === 1 ? 'day' : 'days'} in a row of brushing twice
+                {k.streak.on && (k.streak.bonusToday ? ' · on a streak: extra piece still to come today' : ' · on a streak')}</div>
+            )}
             {k.character?.nextPieceAt && <div className="muted small">Next piece from brushing after {clock(k.character.nextPieceAt)}</div>}
             {k.character?.total != null ? (
               <>

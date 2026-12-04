@@ -289,6 +289,15 @@ function BrushResult({ result, testMode, onExit }) {
     );
   }
   const c = result.state?.character;
+  const got = result.unlockedPiece || result.bonusPiece;
+  const streak = result.state?.streak;
+  // Brushed twice today: how the streak stands for tomorrow.
+  let streakNote = null;
+  if (streak?.streakDays > 0 && streak.fullToday) {
+    streakNote = streak.days >= streak.streakDays
+      ? `🔥 ${streak.days} days in a row! Tomorrow's first brush earns an extra piece.`
+      : `🔥 ${streak.days} of ${streak.streakDays} days! Brush twice tomorrow too for a streak.`;
+  }
   let note = 'Great job!';
   if (c?.status === 'ready') {
     if (c.complete || !c.nextPiece) note = `You have all of ${c.name}'s pieces!`;
@@ -298,19 +307,24 @@ function BrushResult({ result, testMode, onExit }) {
   return (
     <div className="center-screen">
       <div className="card narrow result celebrate">
-        <div className="result-emoji">{result.unlockedPiece ? '🎉' : '⭐'}</div>
+        <div className="result-emoji">{got ? '🎉' : '⭐'}</div>
         <h2>Sparkly teeth!</h2>
-        {result.unlockedPiece ? (
+        {got ? (
           <>
-            {result.unlockedPiece.reveal
+            {result.unlockedPiece && (result.unlockedPiece.reveal
               ? <p>✨ Something is hiding under sparkly clouds: <b>{result.unlockedPiece.name}</b>!</p>
-              : <p>You unlocked a new piece: <b>{result.unlockedPiece.name}</b></p>}
-            <button className="btn primary big" onClick={() => onExit(true)}>{result.unlockedPiece.reveal ? 'Find it now!' : result.state?.character?.kind === 'scene' ? 'Put it in now!' : 'Build it now!'}</button>
+              : <p>You unlocked a new piece: <b>{result.unlockedPiece.name}</b></p>)}
+            {result.bonusPiece && (
+              <p className="streak-bonus">🔥 Streak bonus! {result.unlockedPiece ? 'And an extra piece' : 'An extra piece'}: <b>{result.bonusPiece.name}</b></p>
+            )}
+            {streakNote && <p className="small">{streakNote}</p>}
+            <button className="btn primary big" onClick={() => onExit(true)}>{got.reveal ? 'Find it now!' : result.state?.character?.kind === 'scene' ? 'Put it in now!' : 'Build it now!'}</button>
             <button data-back className="btn link" onClick={() => onExit(false)}>Later</button>
           </>
         ) : (
           <>
             <p>{note}</p>
+            {streakNote && <p className="small">{streakNote}</p>}
             <button data-back className="btn primary big" onClick={() => onExit(false)}>OK</button>
           </>
         )}

@@ -618,7 +618,9 @@ const MIGRATIONS = [
     PRIMARY KEY (profile_id, pool, song_id)
   );
   ALTER TABLE profiles ADD COLUMN last_song_id INTEGER REFERENCES songs(id) ON DELETE SET NULL;
-  `
+  `,
+  // The extra piece a brushing streak earns (the first brush of the day).
+  `ALTER TABLE brush_sessions ADD COLUMN bonus_piece_id INTEGER REFERENCES pieces(id) ON DELETE SET NULL;`
 ];
 
 const current = db.prepare('PRAGMA user_version').get().user_version;
@@ -638,6 +640,10 @@ const DEFAULT_SETTINGS = {
   // and evening both count but brushing twice in a row doesn't.
   brushesPerPiece: 1,
   hoursBetween: 6,
+  // Streak: after this many days in a row of brushing twice (2 brushes at
+  // least hoursBetween apart), the first brush of each day earns an extra
+  // piece while the streak lasts. 0 = no streaks.
+  streakDays: 2,
   // 'low' | 'normal' | 'high' — how much movement counts as brushing.
   sensitivity: 'normal',
   showTrackingInfo: false

@@ -217,6 +217,15 @@ kept, so a kid can switch and come back. The wait between pieces is per kid,
 so switching doesn't earn an extra one. Grown-ups can still set a kid's
 character in Settings → Accounts.
 
+### Streaks
+
+A kid who brushes twice a day (two finished brushes at least the set hours
+apart) for 2 days in a row is on a streak 🔥. While the streak lasts, the
+first brush of each day earns an extra piece on top of the usual one. A day
+with fewer than 2 brushes ends it, and it starts again after 2 more full days.
+The kid home shows the streak; Kids Setup → Brushing sets the number of days
+(0 turns streaks off) and the history marks extra pieces with 🔥.
+
 ### Backgrounds (picture puzzles)
 
 A background is a picture the kids put together as a jigsaw. They live in

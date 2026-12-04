@@ -23,6 +23,13 @@ export default function KidHome({ profile, onBrush, onBuild, onCharacters, onExe
   const ready = c?.status === 'ready';
   const placed = ready ? c.pieces.filter((p) => p.placed).length : 0;
   const waiting = ready ? c.pieces.filter((p) => p.unlocked && !p.placed).length : 0;
+  const streak = state?.streak;
+  let streakText = null;
+  if (streak?.streakDays > 0) {
+    if (streak.bonusToday) streakText = `🔥 Streak! Brush now for an extra piece`;
+    else if (streak.on && !streak.fullToday) streakText = `🔥 ${streak.days}-day streak! Brush again today to keep it going`;
+    else if (streak.days >= streak.streakDays) streakText = `🔥 ${streak.days}-day streak!`;
+  }
 
   return (
     <div className="kid-home" style={{ '--c': profile.color }}>
@@ -45,6 +52,7 @@ export default function KidHome({ profile, onBrush, onBuild, onCharacters, onExe
             <span className="big-emoji">🪥</span>
             <span className="big-label">Brush my teeth</span>
             {state.brushedToday && <span className="badge done">Done today ✓</span>}
+            {streakText && <span className="streak-chip">{streakText}</span>}
           </button>
 
           {ready ? (

@@ -209,10 +209,11 @@ function kidState(profileId) {
   const brushedToday = brushesToday > 0;
   const c = activeCharacter(profileId);
   const background = kidBackground(row);
+  const streak = streakInfo(profileId);
   if (!c || c.status !== 'ready') {
-    return { profile, brushedToday, brushesToday, puzzleLevel, background, character: c ? { id: c.id, name: c.name, status: c.status } : null };
+    return { profile, brushedToday, brushesToday, puzzleLevel, background, streak, character: c ? { id: c.id, name: c.name, status: c.status } : null };
   }
-  return { profile, brushedToday, brushesToday, puzzleLevel, background, character: kidCharacter(profileId, c, profile.isTest) };
+  return { profile, brushedToday, brushesToday, puzzleLevel, background, streak, character: kidCharacter(profileId, c, profile.isTest) };
 }
 
 // A background is finished when every one of its pieces is placed.
@@ -389,6 +390,7 @@ app.post('/api/kids/:id/brush', (req, res) => {
   const date = today();
 
   let unlockedPiece = null;
+  let bonusPiece = null;
   db.transaction(() => {
     const session = db.prepare(`
       INSERT INTO brush_sessions (profile_id, local_date, seconds_brushed, seconds_paused, completed)
@@ -398,15 +400,64 @@ app.post('/api/kids/:id/brush', (req, res) => {
     if (!c || c.status !== 'ready') return;
     const step = nextLockedStep(profileId, c);
     if (!step.length) return;
+    const out = (s) => ({ id: s[0].id, name: stepLabel(s), reveal: c.kind === 'dress' && !!s[0].reveal });
     // The test kid gets a piece every time, so parents can run through fast.
-    if (!isTest && brushProgress(profileId, c, settings).counted < settings.brushesPerPiece) return;
-    unlockStep(profileId, step, date);
-    db.prepare('UPDATE brush_sessions SET unlocked_piece_id = ? WHERE id = ?').run(step[0].id, session.lastInsertRowid);
-    unlockedPiece = { id: step[0].id, name: stepLabel(step), reveal: c.kind === 'dress' && !!step[0].reveal };
+    if (isTest || brushProgress(profileId, c, settings).counted >= settings.brushesPerPiece) {
+      unlockStep(profileId, step, date);
+      db.prepare('UPDATE brush_sessions SET unlocked_piece_id = ? WHERE id = ?').run(step[0].id, session.lastInsertRowid);
+      unlockedPiece = out(step);
+    }
+    // On a streak: the first finished brush of the day earns one more.
+    if (streakInfo(profileId, settings).bonusToday) {
+      const extra = nextLockedStep(profileId, c);
+      if (!extra.length) return;
+      unlockStep(profileId, extra, date);
+      db.prepare('UPDATE brush_sessions SET bonus_piece_id = ? WHERE id = ?').run(extra[0].id, session.lastInsertRowid);
+      bonusPiece = out(extra);
+    }
   })();
 
-  res.json({ completed, unlockedPiece, state: kidState(profileId) });
+  res.json({ completed, unlockedPiece, bonusPiece, state: kidState(profileId) });
 });
+
+// Brushing streaks. A day is "full" when it has 2 finished brushes at least
+// hoursBetween apart (a piece given by a grown-up counts as a brush). After
+// streakDays full days in a row (up to yesterday), the first finished brush
+// of each day earns an extra piece; a day without 2 brushes ends the streak.
+// days = full days in a row, counting today once it's full.
+const shiftDay = (d, n) => {
+  const t = new Date(`${d}T12:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + n);
+  return t.toISOString().slice(0, 10);
+};
+function streakInfo(profileId, settings = getSettings()) {
+  const date = today();
+  const rows = db.prepare('SELECT local_date, finished_at FROM brush_sessions WHERE profile_id = ? AND completed = 1 AND local_date >= ? ORDER BY id')
+    .all(profileId, shiftDay(date, -400));
+  const gapMs = settings.hoursBetween * 3600e3;
+  const counts = new Map();
+  const lastAt = new Map();
+  for (const r of rows) {
+    const t = sqlTime(r.finished_at);
+    const prev = lastAt.get(r.local_date);
+    if (prev != null && t - prev < gapMs) continue;
+    counts.set(r.local_date, (counts.get(r.local_date) || 0) + 1);
+    lastAt.set(r.local_date, t);
+  }
+  const full = (d) => (counts.get(d) || 0) >= 2;
+  let before = 0;
+  for (let d = shiftDay(date, -1); full(d); d = shiftDay(d, -1)) before++;
+  const fullToday = full(date);
+  const on = settings.streakDays > 0 && before >= settings.streakDays;
+  const given = on && !!db.prepare('SELECT 1 FROM brush_sessions WHERE profile_id = ? AND local_date = ? AND bonus_piece_id IS NOT NULL').get(profileId, date);
+  return {
+    streakDays: settings.streakDays,
+    days: before + (fullToday ? 1 : 0),
+    fullToday,
+    on, // today's first brush earns (or earned) an extra piece
+    bonusToday: on && !given // still to come today
+  };
+}
 
 // Finished brushes that count toward the next piece: walk the brushes since
 // the kid's last piece of any character (or, before their first, since this
@@ -632,6 +683,7 @@ parent.get('/overview', (req, res) => {
       brushedToday: s.brushedToday,
       brushesToday: s.brushesToday,
       lastBrushed: last?.local_date ?? null,
+      streak: s.streak,
       character: ch?.status === 'ready'
         ? {
           name: ch.name, placed: ch.pieces.filter((p) => p.placed).length, unlocked: ch.pieces.filter((p) => p.unlocked).length,
@@ -677,6 +729,7 @@ parent.put('/settings', (req, res) => {
   if (b.frontSeconds != null) patch.frontSeconds = clampInt(b.frontSeconds, 0, 120);
   if (b.brushesPerPiece != null) patch.brushesPerPiece = clampInt(b.brushesPerPiece, 1, 28);
   if (b.hoursBetween != null) patch.hoursBetween = clampInt(b.hoursBetween, 0, 24);
+  if (b.streakDays != null) patch.streakDays = clampInt(b.streakDays, 0, 14);
   if (['low', 'normal', 'high'].includes(b.sensitivity)) patch.sensitivity = b.sensitivity;
   if (b.showTrackingInfo != null) patch.showTrackingInfo = !!b.showTrackingInfo;
   res.json(setSettings(patch));
@@ -1310,15 +1363,16 @@ function wavSeconds(file) {
 
 parent.get('/brush-sessions', (req, res) => {
   const rows = db.prepare(`
-    SELECT s.*, pr.name AS profile_name, pc.name AS piece_name FROM brush_sessions s
+    SELECT s.*, pr.name AS profile_name, pc.name AS piece_name, pb.name AS bonus_name FROM brush_sessions s
     JOIN profiles pr ON pr.id = s.profile_id
     LEFT JOIN pieces pc ON pc.id = s.unlocked_piece_id
+    LEFT JOIN pieces pb ON pb.id = s.bonus_piece_id
     WHERE pr.is_test = 0 AND (? IS NULL OR s.profile_id = ?)
     ORDER BY s.id DESC LIMIT 200`).all(req.query.profileId ?? null, req.query.profileId ?? null);
   res.json(rows.map((s) => ({
     id: s.id, profileId: s.profile_id, profileName: s.profile_name, date: s.local_date, finishedAt: s.finished_at,
     secondsBrushed: s.seconds_brushed, secondsPaused: s.seconds_paused, completed: !!s.completed, unlockedPiece: s.piece_name,
-    manual: !!s.manual
+    bonusPiece: s.bonus_name, manual: !!s.manual
   })));
 });
 

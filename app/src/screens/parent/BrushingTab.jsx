@@ -46,6 +46,11 @@ export default function BrushingTab({ onAuthLost }) {
           </label>
           <p className="muted small">A brush sooner than that after the last one still gets a “great job”, but doesn't count toward a piece.
             With 1 brush and 6 hours, morning and bedtime brushing each earn a piece.</p>
+          <label className="inline">Streak: extra piece after … days of brushing twice
+            <input type="number" min="0" max="14" value={settings.streakDays} onChange={set('streakDays')} />
+          </label>
+          <p className="muted small">After that many days in a row of brushing twice (the two at least the hours above apart),
+            the first brush of each day earns an extra piece, until a day with fewer than 2 brushes ends the streak. 0 = no streaks.</p>
           <label className="inline">How much movement counts as brushing
             <select value={settings.sensitivity} onChange={set('sensitivity')}>
               <option value="low">A lot (strict)</option>
@@ -74,7 +79,7 @@ export default function BrushingTab({ onAuthLost }) {
                 <td>{s.profileName}</td>
                 <td>{s.manual ? '🎁 given by a grown-up' : s.completed ? '✅' : '⏹️ stopped'}</td>
                 <td>{s.manual ? '' : `${fmt(s.secondsBrushed)} brushing${s.secondsPaused ? `, ${fmt(s.secondsPaused)} paused` : ''}`}</td>
-                <td>{s.unlockedPiece ? `🧩 ${s.unlockedPiece}` : ''}</td>
+                <td>{s.unlockedPiece ? `🧩 ${s.unlockedPiece}` : ''}{s.bonusPiece ? `${s.unlockedPiece ? ' ' : ''}🔥 ${s.bonusPiece}` : ''}</td>
               </tr>
             ))}
           </tbody>
