@@ -3,8 +3,8 @@ export const glbOnly = (files) => [...(files || [])].filter((f) => /\.glb$/i.tes
 // Dances can also be Mixamo downloads (.fbx, "Without Skin").
 export const danceFiles = (files) => [...(files || [])].filter((f) => /\.(glb|fbx)$/i.test(f.name));
 
-// Which brush unlocks each piece (1, 2, …). Same rule as server/src/steps.js:
-// one piece per brush, except dress up body parts next to each other in the
+// Which credit unlocks each piece (1, 2, …). Same rule as server/src/steps.js:
+// one piece per credit, except dress up body parts next to each other in the
 // list, which come together.
 export function brushNumbers(pieces, dress) {
   let n = 0;

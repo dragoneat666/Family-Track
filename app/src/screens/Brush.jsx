@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, canUseCamera, clock } from '../api.js';
+import { streakLine } from '../brush/credits.js';
 import { openCamera, startTracker } from '../brush/tracker.js';
 import { drawOverlay } from '../brush/overlay.js';
 import { brushSong } from '../brush/song.js';
@@ -233,7 +234,7 @@ export default function Brush({ profile, testMode = false, onExit }) {
     );
   }
 
-  if (phase === 'done') return <BrushResult result={result} testMode={testMode} onExit={onExit} />;
+  if (phase === 'done') return <BrushResult result={result} profile={profile} testMode={testMode} onExit={onExit} />;
 
   const inFront = brushedMs >= mainMs;
   const zoneIndex = Math.min(3, Math.floor(brushedMs / (mainMs / 4)));
@@ -309,14 +310,16 @@ function MouthMap({ zone }) {
   );
 }
 
-function BrushResult({ result, testMode, onExit }) {
+function BrushResult({ result, profile, testMode, onExit }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
   if (testMode) {
     return (
       <div className="center-screen">
         <div className="card narrow result">
           <div className="result-emoji">{result.completed ? '✅' : '⏹️'}</div>
           <h2>{result.completed ? 'Test brushing finished' : 'Test stopped'}</h2>
-          <p>Nothing was saved and no pieces were unlocked.</p>
+          <p>Nothing was saved and no credits were earned.</p>
           <button data-back className="btn primary" onClick={() => onExit(false)}>Back</button>
         </div>
       </div>
@@ -334,46 +337,45 @@ function BrushResult({ result, testMode, onExit }) {
       </div>
     );
   }
-  const c = result.state?.character;
-  const got = result.unlockedPiece || result.bonusPiece;
-  const streak = result.state?.streak;
-  // Brushed twice today: how the streak stands for tomorrow.
-  let streakNote = null;
-  if (streak?.streakDays > 0 && streak.fullToday) {
-    streakNote = streak.days >= streak.streakDays
-      ? `🔥 ${streak.days} days in a row! Tomorrow's first brush earns an extra piece.`
-      : `🔥 ${streak.days} of ${streak.streakDays} days! Brush twice tomorrow too for a streak.`;
+  const st = result.state;
+  const c = st?.character;
+  const credits = result.credits ?? st?.credits ?? 0;
+  const line = streakLine(st?.streak);
+  // A credit to spend and a next piece on the character they're working on:
+  // one tap unlocks it and goes to build it.
+  const canUnlock = credits > 0 && c?.status === 'ready' && !!c.nextPiece;
+
+  async function unlock() {
+    setBusy(true);
+    setErr('');
+    try {
+      await api.post(`/api/kids/${profile.id}/unlock`, { characterId: c.id });
+      onExit(true);
+    } catch (e) {
+      setErr(e.message);
+      setBusy(false);
+    }
   }
-  let note = 'Great job!';
-  if (c?.status === 'ready') {
-    if (c.complete || !c.nextPiece) note = `You have all of ${c.name}'s pieces!`;
-    else if (c.nextPieceAt) note = `Brush again after ${clock(c.nextPieceAt)} to earn the next piece!`;
-    else note = 'Keep brushing morning and night to earn the next piece!';
-  }
+
   return (
     <div className="center-screen">
       <div className="card narrow result celebrate">
-        <div className="result-emoji">{got ? '🎉' : '⭐'}</div>
+        <div className="result-emoji">{result.credit ? '🪙' : '⭐'}</div>
         <h2>Sparkly teeth!</h2>
-        {got ? (
-          <>
-            {result.unlockedPiece && (result.unlockedPiece.reveal
-              ? <p>✨ Something is hiding under sparkly clouds: <b>{result.unlockedPiece.name}</b>!</p>
-              : <p>You unlocked a new piece: <b>{result.unlockedPiece.name}</b></p>)}
-            {result.bonusPiece && (
-              <p className="streak-bonus">🔥 Streak bonus! {result.unlockedPiece ? 'And an extra piece' : 'An extra piece'}: <b>{result.bonusPiece.name}</b></p>
-            )}
-            {streakNote && <p className="small">{streakNote}</p>}
-            <button className="btn primary big" onClick={() => onExit(true)}>{got.reveal ? 'Find it now!' : result.state?.character?.kind === 'scene' ? 'Put it in now!' : 'Build it now!'}</button>
-            <button data-back className="btn link" onClick={() => onExit(false)}>Later</button>
-          </>
-        ) : (
-          <>
-            <p>{note}</p>
-            {streakNote && <p className="small">{streakNote}</p>}
-            <button data-back className="btn primary big" onClick={() => onExit(false)}>OK</button>
-          </>
+        {result.credit
+          ? <p>You earned a <b>brush credit</b>!</p>
+          : <p>{st?.nextCreditAt ? `Great job! Brush again after ${clock(st.nextCreditAt)} to earn your next credit.` : 'Great job!'}</p>}
+        {result.bonusCredit > 0 && <p className="streak-bonus">🔥 Streak bonus! You got 1 more credit!</p>}
+        {line && <p className="small">{line}</p>}
+        {credits > 0 && <p>You have <b>{credits} {credits === 1 ? 'credit' : 'credits'}</b> to spend on pieces.</p>}
+        {canUnlock && (
+          <button className="btn primary big" onClick={unlock} disabled={busy}>🔓 Unlock {c.kind === 'scene' ? 'a piece of' : `the ${c.nextPiece} for`} {c.name}</button>
         )}
+        {credits > 0 && (
+          <button className={`btn big${canUnlock ? '' : ' primary'}`} onClick={() => onExit('characters')} disabled={busy}>⭐ Pick a character</button>
+        )}
+        <button data-back className={credits > 0 ? 'btn link' : 'btn primary big'} onClick={() => onExit(false)}>{credits > 0 ? 'Later' : 'OK'}</button>
+        {err && <p className="error">{err}</p>}
       </div>
     </div>
   );

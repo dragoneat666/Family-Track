@@ -165,7 +165,7 @@ export default function ScenePuzzle({ character, level = 'easy', test, onPlace, 
   let hint = said?.text || '';
   if (!hint && pic) {
     if (complete) hint = `🎉 You finished ${character.name}!`;
-    else if (!waiting.length) hint = 'Brush your teeth to unlock the next piece!';
+    else if (!waiting.length) hint = 'Brush your teeth to earn a credit for the next piece!';
     else if (level === 'hard') hint = 'Drag a piece into the picture. Tap it to turn it!';
     else hint = waiting.length > 1 ? 'Drag the pieces into the picture!' : 'Drag the piece into the picture!';
   }

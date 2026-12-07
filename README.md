@@ -180,7 +180,7 @@ file, WebP textures, simplified meshes, meshopt compression) and keeps the
 originals so it can rebuild them later.
 
 Kind **Build** is for things that snap together (a robot): every piece is
-dragged on, one piece per brush. **Exercise partner only** has nothing to
+dragged on, one brush credit per piece. **Exercise partner only** has nothing to
 build: just the exercise model.
 
 **Dress up** is for people. Clothes are dragged on like pieces, but body
@@ -210,21 +210,31 @@ Every Build and Dress up character is open to every kid. The kid home has a
 **Characters** button showing each one as a picture of how far that kid got
 (finished pieces drawn for real, the rest as the faint outline), marked
 Unlocked (finished), the one they're on now, new pieces waiting, or locked.
-Tapping one shows its page: **Set as my character** makes brushing earn its
-pieces, and **Build** / **Dress up** opens it whenever pieces are waiting. A
+Tapping one shows its page: **Unlock** spends a brush credit on its next
+piece, and **Build** / **Dress up** opens it whenever pieces are waiting. A
 finished character's page plays its dances. Pieces on every character are
-kept, so a kid can switch and come back. The wait between pieces is per kid,
-so switching doesn't earn an extra one. Grown-ups can still set a kid's
+kept, so a kid can switch and come back. **Set as my character** picks the
+one on the home screen (and whose group the brushing songs come from);
+unlocking a piece of one does that too. Grown-ups can still set a kid's
 character in Settings → Accounts.
 
-### Streaks
+### Brush credits and streaks
 
-A kid who brushes twice a day (two finished brushes at least the set hours
-apart) for 2 days in a row is on a streak 🔥. While the streak lasts, the
-first brush of each day earns an extra piece on top of the usual one. A day
-with fewer than 2 brushes ends it, and it starts again after 2 more full days.
-The kid home shows the streak; Kids Setup → Brushing sets the number of days
-(0 turns streaks off) and the history marks extra pieces with 🔥.
+Each finished brush earns a **brush credit** 🪙 (one at least the set hours
+after the last one that earned a credit, so morning and bedtime both count but
+brushing twice in a row doesn't). A credit unlocks the next piece of any
+character or background, on its page or right from the brush result, so
+forgetting to switch characters loses nothing. Credits keep until they're
+spent.
+
+Brushes in a row (no morning or bedtime brush missed: each within 17 hours
+of the last) make a streak 🔥: 4 in a row starts one, and every 4th brush in a
+row (4th, 8th, 12th…) earns a bonus credit. The kid home and the brush result
+say how many more brushes to a streak or to the next bonus. Kids Setup →
+Brushing sets the number (0 turns streaks off); the grown-ups' overview shows
+each kid's credits and brushes in a row, with **Give a brush credit** for a
+brush the camera didn't count (it counts as a brush); the history shows the
+credits each brush earned.
 
 ### Backgrounds (picture puzzles)
 
@@ -232,23 +242,19 @@ A background is a picture the kids put together as a jigsaw. They live in
 Kids Setup → **Backgrounds**, in groups: make a group (like "Transformers";
 kids see backgrounds by group), then **Add a background** in it with a name
 and the picture (JPG or PNG; the server makes it 1920 px on its longest side
-and turns it the right way up). **Use for dancing** (on unless you untick it)
-says whether characters can stand in front of it: untick it for pictures that
-already have characters in them, so they're only a puzzle and a phone
-background. A background's page moves it to another group (or
+and turns it the right way up). A background's page moves it to another group (or
 none), gives it a new picture or deletes it. Renaming a group renames it for
 the kids too; deleting a group keeps its backgrounds, in no group. The app cuts it into 9 jigsaw pieces (3 × 3). The shapes come from the
 background's id, so they're the same every time and on every tablet.
 
-Kids pick one on their Characters screen (**Work on this one**), and then
-brushing earns its pieces one per brush, the same as a character's (same wait,
-same **Give next piece**). The pieces wait next to the frame. Drag one close
+Kids unlock its pieces with brush credits on its page, the same as a
+character's. The pieces wait next to the frame. Drag one close
 to where it goes and it clicks in. Easy shows the picture faintly in the
 frame. Medium shows only the shapes. Hard hands pieces out turned, and a tap
 turns one.
 
-A finished background can go behind any finished character (if it's for
-dancing): **Put it behind my characters** on its page, or the 🖼️ button when
+A finished background can go behind any finished character: **Put it behind
+my characters** on its page, or the 🖼️ button when
 looking at a finished character (pick from the finished ones by group, or
 none). A new picture for a background keeps everyone's pieces.
 

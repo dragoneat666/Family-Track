@@ -210,10 +210,13 @@ function kidState(profileId) {
   const c = activeCharacter(profileId);
   const background = kidBackground(row);
   const streak = streakInfo(profileId);
+  const credits = creditsOf(profileId);
+  const nextCreditAt = profile.isTest ? null : nextCreditTime(profileId);
+  const base = { profile, brushedToday, brushesToday, puzzleLevel, background, streak, credits, nextCreditAt };
   if (!c || c.status !== 'ready') {
-    return { profile, brushedToday, brushesToday, puzzleLevel, background, streak, character: c ? { id: c.id, name: c.name, status: c.status } : null };
+    return { ...base, character: c ? { id: c.id, name: c.name, status: c.status } : null };
   }
-  return { profile, brushedToday, brushesToday, puzzleLevel, background, streak, character: kidCharacter(profileId, c, profile.isTest) };
+  return { ...base, character: kidCharacter(profileId, c, profile.isTest) };
 }
 
 // A background is finished when every one of its pieces is placed.
@@ -228,7 +231,7 @@ function sceneDone(profileId, sceneId) {
 // they finished), or null.
 function kidBackground(row) {
   if (!row.background_id) return null;
-  const c = db.prepare("SELECT * FROM characters WHERE id = ? AND kind = 'scene' AND status = 'ready' AND for_dancing = 1").get(row.background_id);
+  const c = db.prepare("SELECT * FROM characters WHERE id = ? AND kind = 'scene' AND status = 'ready'").get(row.background_id);
   if (!c || !sceneDone(row.id, c.id)) return null;
   return { id: c.id, name: c.name, group: groupName(c.group_id), version: c.version };
 }
@@ -245,7 +248,7 @@ function kidCharacter(profileId, c, isTest = !!profileRow(profileId).is_test) {
     : [];
   const nextPiece = stepLabel(nextStep(pieces.map((p) => ({ ...p, unlocked: !!p.unlockedOn, reveal: !!p.reveal })), c.kind));
   const settings = getSettings();
-  const waitUntil = nextPiece && !isTest ? nextPieceAt(profileId, c, settings) : null;
+  const waitUntil = nextPiece && !isTest ? nextCreditTime(profileId, settings) : null;
   return {
     id: c.id, name: c.name, kind: c.kind, status: c.status, version: c.version, group: groupName(c.group_id),
     hasRigged: !!c.has_rigged, forDancing: c.kind === 'scene' ? !!c.for_dancing : undefined,
@@ -255,8 +258,8 @@ function kidCharacter(profileId, c, isTest = !!profileRow(profileId).is_test) {
       reveal: c.kind === 'dress' && !!p.reveal
     })),
     dances,
-    // Set while a recent piece or brush means the next brush can't earn one
-    // yet. unlockedToday is for app builds before 0.1.6.
+    // Set while a recent brush means the next brush can't earn a credit yet
+    // (kept here for app builds before 0.1.44). unlockedToday: before 0.1.6.
     nextPieceAt: waitUntil,
     unlockedToday: !!waitUntil,
     hoursBetween: settings.hoursBetween,
@@ -287,7 +290,7 @@ app.get('/api/kids/:id/characters', (req, res) => {
   const profileId = profileRow(Number(req.params.id)).id;
   const activeId = activeCharacter(profileId)?.id ?? null;
   const rows = db.prepare('SELECT * FROM characters ORDER BY id').all().filter(pickable);
-  res.json({ activeId, characters: rows.map((c) => ({ ...kidCharacter(profileId, c), active: c.id === activeId })) });
+  res.json({ activeId, credits: creditsOf(profileId), characters: rows.map((c) => ({ ...kidCharacter(profileId, c), active: c.id === activeId })) });
 });
 
 app.get('/api/kids/:id/characters/:characterId', (req, res) => {
@@ -297,6 +300,7 @@ app.get('/api/kids/:id/characters/:characterId', (req, res) => {
   const row = profileRow(profileId);
   res.json({
     character: { ...kidCharacter(profileId, c), active: activeCharacter(profileId)?.id === c.id },
+    credits: creditsOf(profileId),
     puzzleLevel: PUZZLE_LEVELS.includes(row.puzzle_level) ? row.puzzle_level : 'easy',
     background: kidBackground(row)
   });
@@ -309,7 +313,6 @@ app.put('/api/kids/:id/background', (req, res) => {
   if (id) {
     const c = characterRow(id);
     if (c.kind !== 'scene') throw httpError(400, 'That one isn’t a background');
-    if (!c.for_dancing) throw httpError(400, `${c.name} isn’t one to dance in front of`);
     if (!sceneDone(row.id, c.id)) throw httpError(400, `Finish the ${c.name} puzzle first`);
   }
   db.prepare('UPDATE profiles SET background_id = ? WHERE id = ?').run(id, row.id);
@@ -392,8 +395,8 @@ app.post('/api/kids/:id/brush', (req, res) => {
   const p = req.body.pauses && typeof req.body.pauses === 'object' ? req.body.pauses : null;
   const secs = (v) => (p ? Math.max(0, Math.round((Number(v) || 0) * 10) / 10) : null);
 
-  let unlockedPiece = null;
-  let bonusPiece = null;
+  let credit = 0;
+  let bonusCredit = 0;
   let sessionId = null;
   db.transaction(() => {
     const session = db.prepare(`
@@ -402,28 +405,10 @@ app.post('/api/kids/:id/brush', (req, res) => {
       secs(p?.face), secs(p?.motion), secs(p?.moving), p ? Math.max(0, Math.round(Number(p.count) || 0)) : null);
     sessionId = Number(session.lastInsertRowid);
     if (!completed) return;
-    const c = activeCharacter(profileId);
-    if (!c || c.status !== 'ready') return;
-    const step = nextLockedStep(profileId, c);
-    if (!step.length) return;
-    const out = (s) => ({ id: s[0].id, name: stepLabel(s), reveal: c.kind === 'dress' && !!s[0].reveal });
-    // The test kid gets a piece every time, so parents can run through fast.
-    if (isTest || brushProgress(profileId, c, settings).counted >= settings.brushesPerPiece) {
-      unlockStep(profileId, step, date);
-      db.prepare('UPDATE brush_sessions SET unlocked_piece_id = ? WHERE id = ?').run(step[0].id, session.lastInsertRowid);
-      unlockedPiece = out(step);
-    }
-    // On a streak: the first finished brush of the day earns one more.
-    if (streakInfo(profileId, settings).bonusToday) {
-      const extra = nextLockedStep(profileId, c);
-      if (!extra.length) return;
-      unlockStep(profileId, extra, date);
-      db.prepare('UPDATE brush_sessions SET bonus_piece_id = ? WHERE id = ?').run(extra[0].id, session.lastInsertRowid);
-      bonusPiece = out(extra);
-    }
+    ({ credit, bonusCredit } = awardCredits(profileId, sessionId, 'brush', settings, isTest));
   })();
 
-  res.json({ completed, unlockedPiece, bonusPiece, sessionId, state: kidState(profileId) });
+  res.json({ completed, credit, bonusCredit, credits: creditsOf(profileId), sessionId, state: kidState(profileId) });
 });
 
 // Numbers from one real brush (never a picture): each pause with its reason
@@ -451,83 +436,85 @@ app.post('/api/kids/:id/brush-log', (req, res) => {
   res.json({ ok: true });
 });
 
-// Brushing streaks. A day is "full" when it has 2 finished brushes at least
-// hoursBetween apart (a piece given by a grown-up counts as a brush). After
-// streakDays full days in a row (up to yesterday), the first finished brush
-// of each day earns an extra piece; a day without 2 brushes ends the streak.
-// days = full days in a row, counting today once it's full.
-const shiftDay = (d, n) => {
-  const t = new Date(`${d}T12:00:00Z`);
-  t.setUTCDate(t.getUTCDate() + n);
-  return t.toISOString().slice(0, 10);
-};
-function streakInfo(profileId, settings = getSettings()) {
-  const date = today();
-  const rows = db.prepare('SELECT local_date, finished_at FROM brush_sessions WHERE profile_id = ? AND completed = 1 AND local_date >= ? ORDER BY id')
-    .all(profileId, shiftDay(date, -400));
-  const gapMs = settings.hoursBetween * 3600e3;
-  const counts = new Map();
-  const lastAt = new Map();
+// Brush credits. Each counted brush earns 1 credit: a finished brush at
+// least hoursBetween after the last counted one (so morning and bedtime both
+// count, brushing twice in a row doesn't), or a brush given by a grown-up.
+// Kids spend a credit to unlock the next piece of any character or
+// background. Counted brushes each within STREAK_GAP of the one before (no
+// morning or bedtime brush missed) are "in a row": streakBrushes in a row is
+// a streak, and every streakBrushes-th brush in a row (4th, 8th, ...) earns a
+// bonus credit. (Before 0.1.44 brushing unlocked pieces of the kid's chosen
+// character straight away, with an extra one a day on a 2-day streak.)
+const sqlTime = (s) => Date.parse(s.replace(' ', 'T') + 'Z');
+const STREAK_GAP_MS = 17 * 3600e3;
+
+// The counted brushes, oldest first: [{ id, t }]. The test kid's all count.
+function countedBrushes(profileId, settings, isTest) {
+  const rows = db.prepare("SELECT id, finished_at, manual FROM brush_sessions WHERE profile_id = ? AND completed = 1 AND finished_at >= datetime('now', '-400 days') ORDER BY id")
+    .all(profileId);
+  const gapMs = isTest ? 0 : settings.hoursBetween * 3600e3;
+  const out = [];
+  let last = null;
   for (const r of rows) {
     const t = sqlTime(r.finished_at);
-    const prev = lastAt.get(r.local_date);
-    if (prev != null && t - prev < gapMs) continue;
-    counts.set(r.local_date, (counts.get(r.local_date) || 0) + 1);
-    lastAt.set(r.local_date, t);
+    if (r.manual || last == null || t - last >= gapMs) {
+      out.push({ id: r.id, t });
+      last = t;
+    }
   }
-  const full = (d) => (counts.get(d) || 0) >= 2;
-  let before = 0;
-  for (let d = shiftDay(date, -1); full(d); d = shiftDay(d, -1)) before++;
-  const fullToday = full(date);
-  const on = settings.streakDays > 0 && before >= settings.streakDays;
-  const given = on && !!db.prepare('SELECT 1 FROM brush_sessions WHERE profile_id = ? AND local_date = ? AND bonus_piece_id IS NOT NULL').get(profileId, date);
+  return out;
+}
+
+// How many brushes in a row end with the last counted one.
+function runOf(counted) {
+  let run = 0;
+  for (let i = counted.length - 1; i >= 0; i--) {
+    run++;
+    if (i === 0 || counted[i].t - counted[i - 1].t > STREAK_GAP_MS) break;
+  }
+  return run;
+}
+
+function creditsOf(profileId) {
+  return db.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM brush_credits WHERE profile_id = ?').get(profileId).n;
+}
+
+// After a finished brush (or one given by a grown-up, kind 'given') is saved:
+// its credit, and the bonus one if it's a 4th (8th, ...) brush in a row.
+function awardCredits(profileId, sessionId, kind, settings, isTest) {
+  const counted = countedBrushes(profileId, settings, isTest);
+  if (counted[counted.length - 1]?.id !== sessionId) return { credit: 0, bonusCredit: 0 };
+  const add = db.prepare('INSERT INTO brush_credits (profile_id, amount, kind, session_id) VALUES (?, 1, ?, ?)');
+  add.run(profileId, kind, sessionId);
+  const n = settings.streakBrushes;
+  const bonus = n > 0 && runOf(counted) % n === 0;
+  if (bonus) add.run(profileId, 'bonus', sessionId);
+  return { credit: 1, bonusCredit: bonus ? 1 : 0 };
+}
+
+// run = brushes in a row now (0 once the next brush would come too late);
+// toStreak = brushes still needed for a streak; toBonus = brushes to the
+// next bonus credit.
+function streakInfo(profileId, settings = getSettings()) {
+  const counted = countedBrushes(profileId, settings, !!profileRow(profileId).is_test);
+  const last = counted[counted.length - 1];
+  const run = last && Date.now() - last.t <= STREAK_GAP_MS ? runOf(counted) : 0;
+  const n = settings.streakBrushes;
   return {
-    streakDays: settings.streakDays,
-    days: before + (fullToday ? 1 : 0),
-    fullToday,
-    on, // today's first brush earns (or earned) an extra piece
-    bonusToday: on && !given // still to come today
+    streakBrushes: n,
+    run,
+    on: n > 0 && run >= n,
+    toStreak: n > 0 && run < n ? n - run : 0,
+    toBonus: n > 0 ? n - (run % n) : 0
   };
 }
 
-// Finished brushes that count toward the next piece: walk the brushes since
-// the kid's last piece of any character (or, before their first, since this
-// character was picked) and count each one that's at least hoursBetween after
-// the previous one that counted. Any character: kids pick their own now, and
-// switching mustn't earn a second piece inside the wait. A piece given by a
-// grown-up counts as a brush. Returns the count and when the last counted
-// brush (or piece) happened.
-const sqlTime = (s) => Date.parse(s.replace(' ', 'T') + 'Z');
-function brushProgress(profileId, c, settings) {
-  const gapMs = settings.hoursBetween * 3600e3;
-  const last = db.prepare(`
-    SELECT s.id, s.finished_at FROM brush_sessions s
-    JOIN unlocks u ON u.piece_id = s.unlocked_piece_id AND u.profile_id = s.profile_id
-    WHERE s.profile_id = ? ORDER BY s.id DESC LIMIT 1`).get(profileId);
-  const sessions = last
-    ? db.prepare('SELECT finished_at FROM brush_sessions WHERE profile_id = ? AND completed = 1 AND id > ? ORDER BY id').all(profileId, last.id)
-    // (No piece yet: count from when they started building. A character row
-    // from the full list has no started_at of its own; the wait is per kid.)
-    : db.prepare('SELECT finished_at FROM brush_sessions WHERE profile_id = ? AND completed = 1 AND finished_at >= ? ORDER BY id')
-      .all(profileId, c.started_at ?? activeCharacter(profileId)?.started_at ?? '0');
-  let anchor = last ? sqlTime(last.finished_at) : null;
-  let counted = 0;
-  for (const s of sessions) {
-    const t = sqlTime(s.finished_at);
-    if (anchor == null || t - anchor >= gapMs) {
-      counted++;
-      anchor = t;
-    }
-  }
-  return { counted, anchor };
-}
-
-// When the next finished brush could earn a piece, if that's in the future
-// (a piece or a counted brush happened less than hoursBetween ago). ISO time.
-function nextPieceAt(profileId, c, settings) {
-  const { counted, anchor } = brushProgress(profileId, c, settings);
-  if (anchor == null || counted + 1 < settings.brushesPerPiece) return null;
-  const at = anchor + settings.hoursBetween * 3600e3;
+// When a finished brush can next earn a credit, if that's in the future. ISO time.
+function nextCreditTime(profileId, settings = getSettings()) {
+  const counted = countedBrushes(profileId, settings, false);
+  const last = counted[counted.length - 1];
+  if (!last) return null;
+  const at = last.t + settings.hoursBetween * 3600e3;
   return at > Date.now() ? new Date(at).toISOString() : null;
 }
 
@@ -544,24 +531,47 @@ function unlockStep(profileId, step, date) {
   for (const p of step) db.prepare('INSERT INTO unlocks (profile_id, piece_id, unlocked_on) VALUES (?, ?, ?)').run(profileId, p.id, date);
 }
 
-// A grown-up gives the next piece by hand: the kid brushed, but the camera
-// didn't count it. Recorded as a finished brush marked "given by a grown-up",
-// so it counts as a brush and the usual hours-between wait starts from now.
-app.post('/api/parent/profiles/:id/give-piece', requireAdult, (req, res) => {
+// A kid spends a brush credit on the next piece (or, in dress up, the next
+// run of body parts) of any character or background. That one becomes the
+// character they're working on (the home screen's, and the songs' group).
+app.post('/api/kids/:id/unlock', (req, res) => {
   const profileId = profileRow(Number(req.params.id)).id;
-  const c = activeCharacter(profileId);
-  if (!c || c.status !== 'ready') throw httpError(400, "They aren't building anything yet");
-  const step = nextLockedStep(profileId, c);
-  if (!step.length) throw httpError(400, `They already have every piece of ${c.name}`);
-  const settings = getSettings();
-  const date = today();
+  const c = characterRow(Number(req.body?.characterId));
+  if (!pickable(c)) throw httpError(400, 'Pick a character that’s ready');
+  let unlocked = null;
   db.transaction(() => {
-    db.prepare(`
-      INSERT INTO brush_sessions (profile_id, local_date, seconds_brushed, seconds_paused, completed, manual, unlocked_piece_id)
-      VALUES (?, ?, ?, 0, 1, 1, ?)`).run(profileId, date, settings.mainSeconds + settings.frontSeconds, step[0].id);
-    unlockStep(profileId, step, date);
+    if (creditsOf(profileId) < 1) throw httpError(400, 'No brush credits yet: brush your teeth to earn one!');
+    const step = nextLockedStep(profileId, c);
+    if (!step.length) throw httpError(400, `You already have every piece of ${c.name}!`);
+    unlockStep(profileId, step, today());
+    db.prepare("INSERT INTO brush_credits (profile_id, amount, kind, piece_id, character_id) VALUES (?, -1, 'spent', ?, ?)").run(profileId, step[0].id, c.id);
+    unlocked = { id: step[0].id, name: stepLabel(step), reveal: c.kind === 'dress' && !!step[0].reveal };
   })();
-  res.json({ piece: { id: step[0].id, name: stepLabel(step) }, character: c.name });
+  setActiveCharacter(profileId, c.id);
+  res.json({ unlocked, credits: creditsOf(profileId), character: { ...kidCharacter(profileId, c), active: true } });
+});
+
+// A grown-up gives a brush credit by hand: the kid brushed, but the camera
+// didn't count it. Recorded as a finished brush marked "given by a grown-up",
+// so it counts as a brush (and toward brushes in a row), and the usual
+// hours-between wait starts from now.
+function giveCredit(req) {
+  const profileId = profileRow(Number(req.params.id)).id;
+  const settings = getSettings();
+  let r;
+  db.transaction(() => {
+    const s = db.prepare(`
+      INSERT INTO brush_sessions (profile_id, local_date, seconds_brushed, seconds_paused, completed, manual)
+      VALUES (?, ?, ?, 0, 1, 1)`).run(profileId, today(), settings.mainSeconds + settings.frontSeconds);
+    r = awardCredits(profileId, Number(s.lastInsertRowid), 'given', settings, false);
+  })();
+  return { ...r, credits: creditsOf(profileId) };
+}
+app.post('/api/parent/profiles/:id/give-credit', requireAdult, (req, res) => res.json(giveCredit(req)));
+// (App builds before 0.1.44 call this one.)
+app.post('/api/parent/profiles/:id/give-piece', requireAdult, (req, res) => {
+  const r = giveCredit(req);
+  res.json({ ...r, piece: { name: 'brush credit (spend it on the Characters screen)' } });
 });
 
 app.post('/api/kids/:id/place', (req, res) => {
@@ -715,6 +725,8 @@ parent.get('/overview', (req, res) => {
       brushesToday: s.brushesToday,
       lastBrushed: last?.local_date ?? null,
       streak: s.streak,
+      credits: s.credits,
+      nextCreditAt: s.nextCreditAt,
       character: ch?.status === 'ready'
         ? {
           name: ch.name, placed: ch.pieces.filter((p) => p.placed).length, unlocked: ch.pieces.filter((p) => p.unlocked).length,
@@ -758,9 +770,8 @@ parent.put('/settings', (req, res) => {
   const patch = {};
   if (b.mainSeconds != null) patch.mainSeconds = clampInt(b.mainSeconds, 30, 600);
   if (b.frontSeconds != null) patch.frontSeconds = clampInt(b.frontSeconds, 0, 120);
-  if (b.brushesPerPiece != null) patch.brushesPerPiece = clampInt(b.brushesPerPiece, 1, 28);
   if (b.hoursBetween != null) patch.hoursBetween = clampInt(b.hoursBetween, 0, 24);
-  if (b.streakDays != null) patch.streakDays = clampInt(b.streakDays, 0, 14);
+  if (b.streakBrushes != null) patch.streakBrushes = clampInt(b.streakBrushes, 0, 20);
   if (['low', 'normal', 'high'].includes(b.sensitivity)) patch.sensitivity = b.sensitivity;
   if (b.showTrackingInfo != null) patch.showTrackingInfo = !!b.showTrackingInfo;
   res.json(setSettings(patch));
@@ -1394,7 +1405,10 @@ function wavSeconds(file) {
 
 parent.get('/brush-sessions', (req, res) => {
   const rows = db.prepare(`
-    SELECT s.*, pr.name AS profile_name, pc.name AS piece_name, pb.name AS bonus_name FROM brush_sessions s
+    SELECT s.*, pr.name AS profile_name, pc.name AS piece_name, pb.name AS bonus_name,
+      (SELECT COALESCE(SUM(amount), 0) FROM brush_credits bc WHERE bc.session_id = s.id AND bc.amount > 0) AS credits_earned,
+      (SELECT COUNT(*) FROM brush_credits bc WHERE bc.session_id = s.id AND bc.kind = 'bonus') AS bonus_credits
+    FROM brush_sessions s
     JOIN profiles pr ON pr.id = s.profile_id
     LEFT JOIN pieces pc ON pc.id = s.unlocked_piece_id
     LEFT JOIN pieces pb ON pb.id = s.bonus_piece_id
@@ -1404,6 +1418,7 @@ parent.get('/brush-sessions', (req, res) => {
     id: s.id, profileId: s.profile_id, profileName: s.profile_name, date: s.local_date, finishedAt: s.finished_at,
     secondsBrushed: s.seconds_brushed, secondsPaused: s.seconds_paused, completed: !!s.completed, unlockedPiece: s.piece_name,
     bonusPiece: s.bonus_name, manual: !!s.manual,
+    creditsEarned: s.credits_earned, bonusCredit: s.bonus_credits > 0,
     pausedFace: s.paused_face, pausedMotion: s.paused_motion, pausedMoving: s.paused_moving, pauseCount: s.pause_count
   })));
 });

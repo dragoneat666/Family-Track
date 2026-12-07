@@ -30,7 +30,8 @@ export default function KidArea({ profile, onSettings, top }) {
 
   switch (screen.name) {
     case 'brush':
-      return <Brush profile={profile} onExit={(goBuild) => (goBuild ? go('build') : home())} />;
+      // onExit(true): build what they just unlocked; 'characters': pick one to spend credits on.
+      return <Brush profile={profile} onExit={(to) => (to === 'characters' ? go('characters') : to ? go('build') : home())} />;
     case 'build':
       return (
         <Build
@@ -75,6 +76,7 @@ export default function KidArea({ profile, onSettings, top }) {
             onBrush={() => go('brush')}
             onBuild={() => go('build')}
             onCharacters={() => go('characters')}
+            onCharacter={(id) => go('character', { characterId: id })}
             onExercises={() => go('exercises')}
             onChores={() => go('chores')}
             onWeek={() => go('week')}

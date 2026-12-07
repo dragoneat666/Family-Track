@@ -628,6 +628,22 @@ const MIGRATIONS = [
   ALTER TABLE brush_sessions ADD COLUMN paused_motion REAL;
   ALTER TABLE brush_sessions ADD COLUMN paused_moving REAL;
   ALTER TABLE brush_sessions ADD COLUMN pause_count INTEGER;
+  `,
+  // Brush credits: each counted brush earns one (plus bonus ones for brushes
+  // in a row); kids spend one to unlock the next piece of any character.
+  // amount +1 (kind brush / bonus / given) or -1 (spent, with the piece).
+  `
+  CREATE TABLE brush_credits (
+    id INTEGER PRIMARY KEY,
+    profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    amount INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    session_id INTEGER REFERENCES brush_sessions(id) ON DELETE SET NULL,
+    piece_id INTEGER REFERENCES pieces(id) ON DELETE SET NULL,
+    character_id INTEGER REFERENCES characters(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX brush_credits_profile ON brush_credits(profile_id);
   `
 ];
 
@@ -643,15 +659,14 @@ for (let v = current; v < MIGRATIONS.length; v++) {
 const DEFAULT_SETTINGS = {
   mainSeconds: 120,
   frontSeconds: 15,
-  // How many finished brushes earn one new piece. A brush only counts if it's
-  // at least hoursBetween hours after the last one that counted, so morning
-  // and evening both count but brushing twice in a row doesn't.
-  brushesPerPiece: 1,
+  // Each finished brush earns a brush credit (1 credit = 1 piece of any
+  // character). A brush only earns one if it's at least hoursBetween hours
+  // after the last one that did, so morning and evening both count but
+  // brushing twice in a row doesn't.
   hoursBetween: 6,
-  // Streak: after this many days in a row of brushing twice (2 brushes at
-  // least hoursBetween apart), the first brush of each day earns an extra
-  // piece while the streak lasts. 0 = no streaks.
-  streakDays: 2,
+  // This many brushes in a row is a streak, and every this-many-th brush in
+  // a row (4th, 8th, ...) earns a bonus credit. 0 = no streaks.
+  streakBrushes: 4,
   // 'low' | 'normal' | 'high' — how much movement counts as brushing.
   sensitivity: 'normal',
   showTrackingInfo: false

@@ -244,7 +244,7 @@ function Build3D({ profile, testCharacter, testBackgrounds, loaded, onExit }) {
     else if (parked) hint = level === 'hard' ? 'Turn it, move it, then tap Check!' : 'Tap Check when you think it’s right!';
     else if (tray.length && easyNext) hint = `Drag the ${nextName} onto ${character.name}!`;
     else if (tray.length) hint = `Where does the ${nextName} go?${level === 'hard' ? ' Turn it to fit!' : ''}`;
-    else hint = 'Brush your teeth to unlock the next piece!';
+    else hint = 'Brush your teeth to earn a credit for the next piece!';
   }
 
   return (

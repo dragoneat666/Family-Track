@@ -5,9 +5,10 @@ import SceneThumb from '../scenes/SceneThumb.jsx';
 import { groupScenes } from '../scenes/BackgroundPicker.jsx';
 import { wallpaper } from '../scenes/wallpaper.js';
 import { Sheet } from '../lists/ui.jsx';
+import { creditWord } from '../brush/credits.js';
 
 // The kids' Characters screen: every character, how far along they are on
-// each, and picking which one brushing earns pieces for.
+// each, and spending brush credits on pieces of any of them.
 
 const KIND = {
   build: { emoji: '🤖', verb: 'Build', doing: 'Building now' },
@@ -54,9 +55,13 @@ function Badge({ c }) {
 
 export function Characters({ profile, onExit, onOpen }) {
   const [list, setList] = useState(null);
+  const [credits, setCredits] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => {
-    api.get(`/api/kids/${profile.id}/characters`).then((r) => setList(r.characters)).catch((e) => setError(e.message));
+    api.get(`/api/kids/${profile.id}/characters`).then((r) => {
+      setList(r.characters);
+      setCredits(r.credits ?? 0);
+    }).catch((e) => setError(e.message));
   }, [profile.id]);
 
   return (
@@ -67,6 +72,8 @@ export function Characters({ profile, onExit, onOpen }) {
       </header>
       {error && <p className="error">{error}</p>}
       {!list && !error && <div className="spinner" />}
+      {credits > 0 && <p className="credits-line">🪙 You have {creditWord(credits)}! Tap a character or background to unlock a piece.</p>}
+      {credits === 0 && <p className="muted">Brush your teeth to earn brush credits, then unlock pieces here.</p>}
       {list?.length === 0 && <p className="muted">No characters yet. Ask a grown-up to add some!</p>}
       <div className="char-grid">
         {list?.filter((c) => c.kind !== 'scene').map((c) => <Tile key={c.id} c={c} onOpen={onOpen} />)}
@@ -97,6 +104,7 @@ function Tile({ c, onOpen }) {
 
 export function CharacterDetail({ profile, characterId, onExit, onBuild }) {
   const [c, setC] = useState(null);
+  const [credits, setCredits] = useState(0);
   const [background, setBackground] = useState(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -106,6 +114,7 @@ export function CharacterDetail({ profile, characterId, onExit, onBuild }) {
     try {
       const r = await api.get(`/api/kids/${profile.id}/characters/${characterId}`);
       setC(r.character);
+      setCredits(r.credits ?? 0);
       setBackground(r.background || null);
     } catch (e) {
       setError(e.message);
@@ -122,6 +131,19 @@ export function CharacterDetail({ profile, characterId, onExit, onBuild }) {
     setSaving(false);
   }
   useEffect(() => { load(); }, [characterId]);
+
+  // Spend a credit on the next piece, then go build it.
+  async function unlock() {
+    setSaving(true);
+    setError('');
+    try {
+      await api.post(`/api/kids/${profile.id}/unlock`, { characterId });
+      onBuild();
+    } catch (e) {
+      setError(e.message);
+      setSaving(false);
+    }
+  }
 
   async function makeActive() {
     setSaving(true);
@@ -154,13 +176,13 @@ export function CharacterDetail({ profile, characterId, onExit, onBuild }) {
             {c.complete && scene ? (
               <>
                 <p className="char-status">⭐ You finished {c.name}!</p>
-                {c.forDancing !== false && (background?.id === c.id
+                {background?.id === c.id
                   ? <>
                     <p className="char-active">✓ Your characters stand in front of it</p>
                     <button className="btn big" onClick={() => useBackground(false)} disabled={saving}>No background</button>
                   </>
-                  : <button className="btn primary big" onClick={() => useBackground(true)} disabled={saving}>🖼️ Put it behind my characters</button>)}
-                {wallpaper.available && <button className={`btn big${c.forDancing === false ? ' primary' : ''}`} onClick={() => setWallpaperOpen(true)}>📱 Make it my background</button>}
+                  : <button className="btn primary big" onClick={() => useBackground(true)} disabled={saving}>🖼️ Put it behind my characters</button>}
+                {wallpaper.available && <button className="btn big" onClick={() => setWallpaperOpen(true)}>📱 Make it my background</button>}
                 <button className="btn big" onClick={onBuild}>👀 Look at it</button>
               </>
             ) : c.complete ? (
@@ -174,13 +196,17 @@ export function CharacterDetail({ profile, characterId, onExit, onBuild }) {
                   {n.placed ? `${n.placed} of ${n.total} pieces done` : `${n.total} pieces to unlock`}
                   {n.waiting > 0 && <><br /><b>{n.waiting === 1 ? '1 new piece is waiting!' : `${n.waiting} new pieces are waiting!`}</b></>}
                 </p>
-                {c.active
-                  ? <p className="char-active">✓ Brushing unlocks pieces for {c.name}</p>
-                  : <button className="btn big" onClick={makeActive} disabled={saving}>⭐ {scene ? 'Work on this one' : 'Set as my character'}</button>}
-                <button className="btn primary big" onClick={onBuild} disabled={!n.waiting}>
+                <p className="credits-line">🪙 You have {creditWord(credits)}</p>
+                {c.nextPiece && (
+                  <button className="btn primary big" onClick={unlock} disabled={saving || credits < 1}>🔓 Unlock {scene ? 'a piece' : `the ${c.nextPiece}`} (1 🪙)</button>
+                )}
+                <button className={`btn big${n.waiting ? ' primary' : ''}`} onClick={onBuild} disabled={!n.waiting}>
                   {k.emoji} {k.verb} {c.name}
                 </button>
-                {!n.waiting && <p className="muted small">{c.active ? 'Brush your teeth to unlock the next piece!' : scene ? 'Tap “Work on this one”, then brush to unlock pieces.' : `Set ${c.name} as your character, then brush to unlock pieces.`}</p>}
+                {credits < 1 && c.nextPiece && <p className="muted small">Brush your teeth to earn a credit, then unlock the next piece!</p>}
+                {c.active
+                  ? <p className="char-active">✓ {scene ? 'Working on this one' : 'Your character now'}</p>
+                  : <button className="btn" onClick={makeActive} disabled={saving}>⭐ {scene ? 'Work on this one' : 'Set as my character'}</button>}
               </>
             )}
           </div>

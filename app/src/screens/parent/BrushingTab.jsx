@@ -38,19 +38,17 @@ export default function BrushingTab({ onAuthLost }) {
           <label className="inline">Front teeth after (seconds)
             <input type="number" min="0" max="120" value={settings.frontSeconds} onChange={set('frontSeconds')} />
           </label>
-          <label className="inline">New piece every … brushes
-            <input type="number" min="1" max="28" value={settings.brushesPerPiece} onChange={set('brushesPerPiece')} />
-          </label>
           <label className="inline">Brushes must be at least … hours apart
             <input type="number" min="0" max="24" value={settings.hoursBetween} onChange={set('hoursBetween')} />
           </label>
-          <p className="muted small">A brush sooner than that after the last one still gets a “great job”, but doesn't count toward a piece.
-            With 1 brush and 6 hours, morning and bedtime brushing each earn a piece.</p>
-          <label className="inline">Streak: extra piece after … days of brushing twice
-            <input type="number" min="0" max="14" value={settings.streakDays} onChange={set('streakDays')} />
+          <p className="muted small">Each finished brush earns a brush credit, and kids spend 1 credit on the next piece of any character
+            or background. A brush sooner than the hours above after the last one still gets a “great job”, but no credit.
+            With 6 hours, morning and bedtime brushing each earn one.</p>
+          <label className="inline">Streak: bonus credit every … brushes in a row
+            <input type="number" min="0" max="20" value={settings.streakBrushes} onChange={set('streakBrushes')} />
           </label>
-          <p className="muted small">After that many days in a row of brushing twice (the two at least the hours above apart),
-            the first brush of each day earns an extra piece, until a day with fewer than 2 brushes ends the streak. 0 = no streaks.</p>
+          <p className="muted small">That many brushes in a row is a streak 🔥, and every that-many-th brush in a row (4th, 8th, 12th…) earns
+            a bonus credit. “In a row” means no morning or bedtime brush missed (each within 17 hours of the last). 0 = no streaks.</p>
           <label className="inline">How much movement counts as brushing
             <select value={settings.sensitivity} onChange={set('sensitivity')}>
               <option value="low">A lot (strict)</option>
@@ -86,7 +84,8 @@ export default function BrushingTab({ onAuthLost }) {
                         .filter(([v]) => v >= 0.5).map(([v, w]) => `${fmt(Math.round(v))} ${w}`).join(' · ')}
                     </div>
                   )}</td>
-                <td>{s.unlockedPiece ? `🧩 ${s.unlockedPiece}` : ''}{s.bonusPiece ? `${s.unlockedPiece ? ' ' : ''}🔥 ${s.bonusPiece}` : ''}</td>
+                <td>{s.creditsEarned > 0 ? `🪙 +${s.creditsEarned}${s.bonusCredit ? ' (🔥 bonus)' : ''}` : ''}
+                  {s.unlockedPiece ? `🧩 ${s.unlockedPiece}` : ''}{s.bonusPiece ? `${s.unlockedPiece ? ' ' : ''}🔥 ${s.bonusPiece}` : ''}</td>
               </tr>
             ))}
           </tbody>
