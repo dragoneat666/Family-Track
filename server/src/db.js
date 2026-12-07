@@ -620,7 +620,15 @@ const MIGRATIONS = [
   ALTER TABLE profiles ADD COLUMN last_song_id INTEGER REFERENCES songs(id) ON DELETE SET NULL;
   `,
   // The extra piece a brushing streak earns (the first brush of the day).
-  `ALTER TABLE brush_sessions ADD COLUMN bonus_piece_id INTEGER REFERENCES pieces(id) ON DELETE SET NULL;`
+  `ALTER TABLE brush_sessions ADD COLUMN bonus_piece_id INTEGER REFERENCES pieces(id) ON DELETE SET NULL;`,
+  // Why a brush paused, in seconds: face not seen, not enough brushing around
+  // the mouth, face (head or tablet) moving; and how many separate stops.
+  `
+  ALTER TABLE brush_sessions ADD COLUMN paused_face REAL;
+  ALTER TABLE brush_sessions ADD COLUMN paused_motion REAL;
+  ALTER TABLE brush_sessions ADD COLUMN paused_moving REAL;
+  ALTER TABLE brush_sessions ADD COLUMN pause_count INTEGER;
+  `
 ];
 
 const current = db.prepare('PRAGMA user_version').get().user_version;

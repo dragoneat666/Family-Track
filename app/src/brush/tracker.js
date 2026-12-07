@@ -28,6 +28,12 @@ import { thresholdFor } from './tuning.js';
 // Score needed to count as brushing, by sensitivity setting.
 export const THRESHOLDS = { low: 11, normal: 8, high: 6 };
 const MOVING_FACE = 0.3; // face moving more than this many eye-widths per check: don't count
+// A hand or brush crossing the face can throw the eye points off for a moment,
+// so the face seems to grow or shrink by a quarter or more in one check, far
+// faster than a head moves. Such a check is a glitch, not head movement, unless
+// it keeps happening (then the kid really moved, and tracking starts again).
+const GLITCH_SIZE = 1.25;
+const GLITCH_MAX = 4; // checks in a row before it counts as a real move
 const FACE_LOST_MS = 1500;
 const STEP_MS = 90; // ~11 checks a second at most; slow tablets get fewer
 const PATCH_W = 32;
@@ -84,6 +90,7 @@ export async function startTracker(video, { sensitivity = 'normal', tuning = nul
   let mouth = 0;
   let moving = 0;
   let score = 0;
+  let glitches = 0;
 
   function grab(r) {
     ctx.drawImage(video, r.x, r.y, r.w, r.h, 0, 0, PATCH_W, PATCH_H);
@@ -150,6 +157,7 @@ export async function startTracker(video, { sensitivity = 'normal', tuning = nul
     const face = largest(detector.detectForVideo(video, now).detections);
     let detected = false;
     let moved = 0;
+    let glitch = false;
     if (face?.keypoints?.length > 1) {
       const [rightEye, leftEye] = face.keypoints;
       const target = {
@@ -158,8 +166,17 @@ export async function startTracker(video, { sensitivity = 'normal', tuning = nul
         d: Math.hypot((leftEye.x - rightEye.x) * vw, (leftEye.y - rightEye.y) * vh)
       };
       if (target.d > 4) {
-        if (geo) moved = Math.hypot(target.ex - geo.ex, target.ey - geo.ey) / geo.d;
-        geo = geo ? lerp(geo, target, 0.35) : target;
+        const size = geo ? target.d / geo.d : 1;
+        const jump = size > GLITCH_SIZE || size < 1 / GLITCH_SIZE;
+        if (jump && glitches < GLITCH_MAX) {
+          glitches++;
+          glitch = true; // keep the last good spot; don't call it movement
+        } else {
+          if (jump) geo = null; // it lasted: the kid really moved
+          glitches = 0;
+          if (geo) moved = Math.hypot(target.ex - geo.ex, target.ey - geo.ey) / geo.d;
+          geo = geo ? lerp(geo, target, 0.35) : target;
+        }
         lastFaceAt = now;
         detected = true;
       }
@@ -184,14 +201,19 @@ export async function startTracker(video, { sensitivity = 'normal', tuning = nul
       prevPatch = patch;
       contrast = patch.contrast;
       mouth = mouth * 0.6 + m.aligned * 0.4;
-      raw = moving > MOVING_FACE ? 0 : m.aligned;
+      raw = m.aligned;
     }
-    score = score * 0.6 + raw * 0.4;
-    const brushing = faceVisible && score > threshold;
+    // While the face moves a lot it doesn't count, but the score is held where
+    // it was rather than dropped, so brushing counts again as soon as it settles.
+    const gated = !!geo && moving > MOVING_FACE;
+    if (!gated) score = score * 0.6 + raw * 0.4;
+    const brushing = faceVisible && !gated && score > threshold;
 
     onUpdate({
       faceVisible,
       brushing,
+      gated,
+      glitch,
       score,
       mouth,
       moving,
@@ -212,7 +234,9 @@ export async function startTracker(video, { sensitivity = 'normal', tuning = nul
         contrast: round(contrast),
         score: round(score),
         threshold,
-        brushing
+        brushing,
+        gated,
+        glitch
       }
     });
   }

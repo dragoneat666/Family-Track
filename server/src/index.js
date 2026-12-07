@@ -388,13 +388,19 @@ app.post('/api/kids/:id/brush', (req, res) => {
   const needed = settings.mainSeconds + settings.frontSeconds;
   const completed = !!req.body.completed && secondsBrushed >= needed - 2;
   const date = today();
+  // Why it paused (app 0.1.43 on); null from older apps.
+  const p = req.body.pauses && typeof req.body.pauses === 'object' ? req.body.pauses : null;
+  const secs = (v) => (p ? Math.max(0, Math.round((Number(v) || 0) * 10) / 10) : null);
 
   let unlockedPiece = null;
   let bonusPiece = null;
+  let sessionId = null;
   db.transaction(() => {
     const session = db.prepare(`
-      INSERT INTO brush_sessions (profile_id, local_date, seconds_brushed, seconds_paused, completed)
-      VALUES (?, ?, ?, ?, ?)`).run(profileId, date, secondsBrushed, secondsPaused, completed ? 1 : 0);
+      INSERT INTO brush_sessions (profile_id, local_date, seconds_brushed, seconds_paused, completed, paused_face, paused_motion, paused_moving, pause_count)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(profileId, date, secondsBrushed, secondsPaused, completed ? 1 : 0,
+      secs(p?.face), secs(p?.motion), secs(p?.moving), p ? Math.max(0, Math.round(Number(p.count) || 0)) : null);
+    sessionId = Number(session.lastInsertRowid);
     if (!completed) return;
     const c = activeCharacter(profileId);
     if (!c || c.status !== 'ready') return;
@@ -417,7 +423,32 @@ app.post('/api/kids/:id/brush', (req, res) => {
     }
   })();
 
-  res.json({ completed, unlockedPiece, bonusPiece, state: kidState(profileId) });
+  res.json({ completed, unlockedPiece, bonusPiece, sessionId, state: kidState(profileId) });
+});
+
+// Numbers from one real brush (never a picture): each pause with its reason
+// and each tracker check, for working out why brushing stopped counting.
+// Kept in data/brush-logs (newest 60); files carry ids only, no names.
+app.post('/api/kids/:id/brush-log', (req, res) => {
+  const profileId = Number(req.params.id);
+  const b = req.body || {};
+  const samples = Array.isArray(b.samples) ? b.samples.slice(0, 10000) : [];
+  const pauses = Array.isArray(b.pauses) ? b.pauses.slice(0, 2000) : [];
+  if (!samples.length) return res.status(400).json({ error: 'Nothing to save' });
+  const dir = path.join(DATA_DIR, 'brush-logs');
+  fs.mkdirSync(dir, { recursive: true });
+  const sessionId = Number(b.sessionId) || null;
+  const name = `${new Date().toISOString().replace(/[:.]/g, '-')}-kid${profileId}${sessionId ? `-s${sessionId}` : ''}.json`;
+  fs.writeFileSync(path.join(dir, name), JSON.stringify({
+    kidId: profileId, sessionId, completed: !!b.completed, test: !!b.test,
+    secondsBrushed: Number(b.secondsBrushed) || 0, secondsPaused: Number(b.secondsPaused) || 0,
+    threshold: Number(b.threshold) || null, tuning: b.tuning ?? null, userAgent: String(b.userAgent || '').slice(0, 300),
+    sampleFields: ['t', 'brushedSec', 'detected', 'moved', 'moving', 'd', 'mouthRaw', 'mouthAligned', 'score', 'brushing', 'gated', 'glitch', 'pause'],
+    pauses, samples
+  }));
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort();
+  for (const old of files.slice(0, -60)) fs.rmSync(path.join(dir, old), { force: true });
+  res.json({ ok: true });
 });
 
 // Brushing streaks. A day is "full" when it has 2 finished brushes at least
@@ -1372,7 +1403,8 @@ parent.get('/brush-sessions', (req, res) => {
   res.json(rows.map((s) => ({
     id: s.id, profileId: s.profile_id, profileName: s.profile_name, date: s.local_date, finishedAt: s.finished_at,
     secondsBrushed: s.seconds_brushed, secondsPaused: s.seconds_paused, completed: !!s.completed, unlockedPiece: s.piece_name,
-    bonusPiece: s.bonus_name, manual: !!s.manual
+    bonusPiece: s.bonus_name, manual: !!s.manual,
+    pausedFace: s.paused_face, pausedMotion: s.paused_motion, pausedMoving: s.paused_moving, pauseCount: s.pause_count
   })));
 });
 

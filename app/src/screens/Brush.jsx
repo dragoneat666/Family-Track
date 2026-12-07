@@ -19,12 +19,16 @@ const ZONES = [
 const SWITCH_MS = 5000; // how long "Switch!" stays up (in brushing time)
 const CHEERS = ['You\'re doing great!', 'Little circles!', 'Keep it up!', 'Sparkly teeth coming up!', 'Nice and gentle!', 'Brush brush brush!'];
 const GRACE_MS = 900; // a short stop doesn't pause right away
+const MAX_LOG = 8000; // tracker checks kept for the brush's numbers log
 
 export default function Brush({ profile, testMode = false, onExit }) {
   const videoRef = useRef(null);
   const overlayRef = useRef(null);
   const statusRef = useRef({ faceVisible: false, brushing: false });
-  const timesRef = useRef({ brushed: 0, paused: 0, last: 0, notBrushingSince: 0 });
+  const timesRef = useRef({ brushed: 0, paused: 0, last: 0, notBrushingSince: 0, reason: null });
+  // Numbers only (never a picture), sent to the server after the brush so
+  // stops can be looked into: each pause (why, when, how long) and each check.
+  const logRef = useRef({ pauses: [], byReason: { face: 0, motion: 0, moving: 0 }, samples: [], tuning: null, threshold: null });
   const stopRef = useRef(() => {});
   const finishedRef = useRef(false);
 
@@ -72,6 +76,7 @@ export default function Brush({ profile, testMode = false, onExit }) {
         ]);
         if (cancelled) return;
         setSettings(s);
+        logRef.current.tuning = tuning;
         try {
           stream = await openCamera();
         } catch {
@@ -86,6 +91,14 @@ export default function Brush({ profile, testMode = false, onExit }) {
           tuning,
           onUpdate: (st) => {
             statusRef.current = st;
+            const L = logRef.current;
+            L.threshold = st.threshold;
+            if (st.sample && L.samples.length < MAX_LOG) {
+              const x = st.sample;
+              // [t, brushed s, detected, moved, moving, d, mouthRaw, mouthAligned, score, brushing, gated, glitch, pause]
+              L.samples.push([x.t, Math.round(timesRef.current.brushed / 100) / 10, +x.detected, x.moved, x.moving, x.d, x.mouthRaw, x.mouthAligned,
+                x.score, +x.brushing, +!!x.gated, +!!x.glitch, timesRef.current.reason || '']);
+            }
             setStatus(st);
             drawOverlay(overlayRef.current, st, testMode || !!profile?.isTest || s.showTrackingInfo);
           }
@@ -129,12 +142,25 @@ export default function Brush({ profile, testMode = false, onExit }) {
       reason = 'face';
     } else if (!st.brushing) {
       t.notBrushingSince ||= now;
-      if (now - t.notBrushingSince > GRACE_MS) reason = 'motion';
+      // 'moving': the face itself was moving (head or tablet); 'motion': not
+      // enough brushing showed up around the mouth.
+      if (now - t.notBrushingSince > GRACE_MS) reason = st.gated ? 'moving' : 'motion';
     } else {
       t.notBrushingSince = 0;
     }
     if (reason) t.paused += dt;
     else t.brushed += dt;
+    const L = logRef.current;
+    if (reason) {
+      L.byReason[reason] += dt;
+      const last = L.pauses[L.pauses.length - 1];
+      if (t.reason !== reason || !last) {
+        const zi = Math.min(3, Math.floor(t.brushed / ((s.mainSeconds * 1000) / 4)));
+        L.pauses.push({ at: Math.round(t.brushed / 100) / 10, reason, ms: 0, zone: t.brushed >= s.mainSeconds * 1000 ? 'front' : ZONES[zi].key });
+      }
+      L.pauses[L.pauses.length - 1].ms += Math.round(dt);
+    }
+    t.reason = reason;
     // The song plays while brushing counts, and waits while it's paused.
     if (reason) songRef.current?.pause();
     else songRef.current?.play();
@@ -148,18 +174,37 @@ export default function Brush({ profile, testMode = false, onExit }) {
     finishedRef.current = true;
     stopRef.current();
     const t = timesRef.current;
+    const L = logRef.current;
+    const sec = (ms) => Math.round(ms / 100) / 10;
+    // The numbers log goes up whether or not the brush is saved (a brush
+    // stopped early is the most interesting one); it never holds up the kid.
+    const sendLog = (sessionId) => {
+      if (!profile?.id || !L.samples.length) return;
+      api.post(`/api/kids/${profile.id}/brush-log`, {
+        sessionId: sessionId ?? null, completed, test: testMode || !!profile.isTest,
+        secondsBrushed: sec(t.brushed), secondsPaused: sec(t.paused),
+        threshold: L.threshold, tuning: L.tuning, userAgent: navigator.userAgent,
+        pauses: L.pauses, samples: L.samples
+      }).catch(() => {});
+    };
     if (testMode) {
+      sendLog(null);
       setResult({ completed, test: true });
       setPhase('done');
       return;
     }
-    if (!completed && t.brushed < 10000) return onExit(false);
+    if (!completed && t.brushed < 10000) {
+      sendLog(null);
+      return onExit(false);
+    }
     try {
       const r = await api.post(`/api/kids/${profile.id}/brush`, {
         completed,
         secondsBrushed: t.brushed / 1000,
-        secondsPaused: t.paused / 1000
+        secondsPaused: t.paused / 1000,
+        pauses: { face: sec(L.byReason.face), motion: sec(L.byReason.motion), moving: sec(L.byReason.moving), count: L.pauses.length }
       });
+      sendLog(r?.sessionId);
       if (!completed) return onExit(false);
       setResult(r);
     } catch (e) {
@@ -205,6 +250,7 @@ export default function Brush({ profile, testMode = false, onExit }) {
   if (phase === 'starting') message = 'Getting the camera ready…';
   else if (pause === 'face') message = "👀 I can't see you! Look at the camera.";
   else if (pause === 'motion') message = '⏸ Keep that brush moving!';
+  else if (pause === 'moving') message = '⏸ Hold your head still!';
   else if (inFront) message = switching ? '🔄 Switch! Close your teeth, big smile, and brush the fronts!' : 'Close your teeth, big smile, and brush the fronts!';
   else if (switching) message = zoneIndex === 0 ? `Start with ${zone.words}!` : `🔄 Switch! Now brush ${zone.words}!`;
   else message = CHEERS[cheer % CHEERS.length];

@@ -78,7 +78,14 @@ export default function BrushingTab({ onAuthLost }) {
                 <td>{s.date}</td>
                 <td>{s.profileName}</td>
                 <td>{s.manual ? '🎁 given by a grown-up' : s.completed ? '✅' : '⏹️ stopped'}</td>
-                <td>{s.manual ? '' : `${fmt(s.secondsBrushed)} brushing${s.secondsPaused ? `, ${fmt(s.secondsPaused)} paused` : ''}`}</td>
+                <td>{s.manual ? '' : `${fmt(s.secondsBrushed)} brushing${s.secondsPaused ? `, ${fmt(s.secondsPaused)} paused` : ''}`}
+                  {!s.manual && s.pauseCount > 0 && (
+                    <div className="muted small">
+                      {s.pauseCount} {s.pauseCount === 1 ? 'stop' : 'stops'}:{' '}
+                      {[[s.pausedMotion, '“keep it moving”'], [s.pausedMoving, '“head still”'], [s.pausedFace, '“can’t see you”']]
+                        .filter(([v]) => v >= 0.5).map(([v, w]) => `${fmt(Math.round(v))} ${w}`).join(' · ')}
+                    </div>
+                  )}</td>
                 <td>{s.unlockedPiece ? `🧩 ${s.unlockedPiece}` : ''}{s.bonusPiece ? `${s.unlockedPiece ? ' ' : ''}🔥 ${s.bonusPiece}` : ''}</td>
               </tr>
             ))}

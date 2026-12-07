@@ -23,7 +23,7 @@ export function replay(samples, threshold) {
   let lastOn = -Infinity;
   let prevT = null;
   for (const x of samples) {
-    if (x.detected && x.score > threshold) lastOn = x.t;
+    if (x.detected && !x.gated && x.score > threshold) lastOn = x.t;
     const dt = prevT == null ? 0 : Math.min(300, x.t - prevT);
     prevT = x.t;
     const a = (acc[x.phase] ??= { on: 0, all: 0 });
