@@ -770,6 +770,7 @@ parent.put('/settings', (req, res) => {
   const patch = {};
   if (b.mainSeconds != null) patch.mainSeconds = clampInt(b.mainSeconds, 30, 600);
   if (b.frontSeconds != null) patch.frontSeconds = clampInt(b.frontSeconds, 0, 120);
+  if (b.flossSeconds != null) patch.flossSeconds = clampInt(b.flossSeconds, 0, 300);
   if (b.hoursBetween != null) patch.hoursBetween = clampInt(b.hoursBetween, 0, 24);
   if (b.streakBrushes != null) patch.streakBrushes = clampInt(b.streakBrushes, 0, 20);
   if (['low', 'normal', 'high'].includes(b.sensitivity)) patch.sensitivity = b.sensitivity;

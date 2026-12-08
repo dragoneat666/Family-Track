@@ -38,6 +38,11 @@ export default function BrushingTab({ onAuthLost }) {
           <label className="inline">Front teeth after (seconds)
             <input type="number" min="0" max="120" value={settings.frontSeconds} onChange={set('frontSeconds')} />
           </label>
+          <label className="inline">Flossing after (seconds)
+            <input type="number" min="0" max="300" value={settings.flossSeconds ?? 45} onChange={set('flossSeconds')} />
+          </label>
+          <p className="muted small">After brushing, the camera turns off and a flossing timer runs (top teeth, then bottom) while
+            the song keeps playing. The brush only earns its credit once flossing is done too. 0 = no flossing.</p>
           <label className="inline">Brushes must be at least … hours apart
             <input type="number" min="0" max="24" value={settings.hoursBetween} onChange={set('hoursBetween')} />
           </label>

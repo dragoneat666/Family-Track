@@ -659,6 +659,8 @@ for (let v = current; v < MIGRATIONS.length; v++) {
 const DEFAULT_SETTINGS = {
   mainSeconds: 120,
   frontSeconds: 15,
+  // Flossing after brushing (camera off, the song keeps playing). 0 = none.
+  flossSeconds: 45,
   // Each finished brush earns a brush credit (1 credit = 1 piece of any
   // character). A brush only earns one if it's at least hoursBetween hours
   // after the last one that did, so morning and evening both count but

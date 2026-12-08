@@ -6,7 +6,9 @@ import { drawOverlay } from '../brush/overlay.js';
 import { brushSong } from '../brush/song.js';
 
 // The brushing session. The countdown only moves while the camera sees the
-// kid actually brushing; otherwise it simply waits. In test mode (from the
+// kid actually brushing; otherwise it simply waits. Then (if flossSeconds)
+// the camera turns off and a plain flossing timer runs, top teeth then
+// bottom, with the song still playing. In test mode (from the
 // parent area) nothing is saved and the tracking numbers are always shown.
 
 // The main time is split evenly over these, in this order (30 s each with
@@ -18,6 +20,7 @@ const ZONES = [
   { key: 'br', label: 'Bottom teeth', side: 'right', words: 'the bottom teeth on the right' }
 ];
 const SWITCH_MS = 5000; // how long "Switch!" stays up (in brushing time)
+const FLOSS_CHEERS = ['Gently up and down!', 'Hug each tooth with the floss!', 'Get in between every tooth!', 'Nice and gentle!', 'Don\'t forget the back teeth!'];
 const CHEERS = ['You\'re doing great!', 'Little circles!', 'Keep it up!', 'Sparkly teeth coming up!', 'Nice and gentle!', 'Brush brush brush!'];
 const GRACE_MS = 900; // a short stop doesn't pause right away
 const MAX_LOG = 8000; // tracker checks kept for the brush's numbers log
@@ -26,17 +29,20 @@ export default function Brush({ profile, testMode = false, onExit }) {
   const videoRef = useRef(null);
   const overlayRef = useRef(null);
   const statusRef = useRef({ faceVisible: false, brushing: false });
-  const timesRef = useRef({ brushed: 0, paused: 0, last: 0, notBrushingSince: 0, reason: null });
+  const timesRef = useRef({ brushed: 0, paused: 0, flossed: 0, flossing: false, last: 0, notBrushingSince: 0, reason: null });
   // Numbers only (never a picture), sent to the server after the brush so
   // stops can be looked into: each pause (why, when, how long) and each check.
   const logRef = useRef({ pauses: [], byReason: { face: 0, motion: 0, moving: 0 }, samples: [], tuning: null, threshold: null });
   const stopRef = useRef(() => {});
+  const cameraOffRef = useRef(() => {});
   const finishedRef = useRef(false);
 
   const [settings, setSettings] = useState(null);
   const [phase, setPhase] = useState('starting'); // starting | brushing | done | error
   const [error, setError] = useState('');
   const [brushedMs, setBrushedMs] = useState(0);
+  const [flossedMs, setFlossedMs] = useState(0);
+  const [flossing, setFlossing] = useState(false);
   const [pause, setPause] = useState('starting'); // null | 'starting' | 'face' | 'motion'
   const [status, setStatus] = useState(null);
   const [cheer, setCheer] = useState(0);
@@ -46,7 +52,9 @@ export default function Brush({ profile, testMode = false, onExit }) {
 
   const mainMs = (settings?.mainSeconds ?? 120) * 1000;
   const frontMs = (settings?.frontSeconds ?? 15) * 1000;
-  const totalMs = mainMs + frontMs;
+  const brushMs = mainMs + frontMs;
+  const flossMs = (settings?.flossSeconds ?? 0) * 1000;
+  const totalMs = brushMs + flossMs;
   // Parents trying things out (test mode or the test kid) get the numbers and a skip button.
   const practice = testMode || !!profile?.isTest;
   const showInfo = practice || settings?.showTrackingInfo;
@@ -117,11 +125,17 @@ export default function Brush({ profile, testMode = false, onExit }) {
       }
     })();
 
+    // Flossing doesn't use the camera: it goes off as brushing ends.
+    cameraOffRef.current = () => {
+      stopTracker?.();
+      stopTracker = null;
+      stream?.getTracks().forEach((t) => t.stop());
+      stream = null;
+    };
     stopRef.current = () => {
       songRef.current?.stop();
       clearInterval(timer);
-      stopTracker?.();
-      stream?.getTracks().forEach((t) => t.stop());
+      cameraOffRef.current();
       wakeLock?.release?.().catch(() => {});
     };
     const cheerTimer = setInterval(() => setCheer((c) => c + 1), 7000);
@@ -137,6 +151,14 @@ export default function Brush({ profile, testMode = false, onExit }) {
     const now = performance.now();
     const dt = Math.min(now - t.last, 1000);
     t.last = now;
+    if (t.flossing) {
+      // Just a timer: nothing to check, and the song plays throughout.
+      t.flossed += dt;
+      songRef.current?.play();
+      setFlossedMs(t.flossed);
+      if (t.flossed >= s.flossSeconds * 1000) finish(true);
+      return;
+    }
     const st = statusRef.current;
     let reason = null;
     if (!st.faceVisible) {
@@ -167,7 +189,16 @@ export default function Brush({ profile, testMode = false, onExit }) {
     else songRef.current?.play();
     setPause(reason);
     setBrushedMs(t.brushed);
-    if (t.brushed >= (s.mainSeconds + s.frontSeconds) * 1000) finish(true);
+    if (t.brushed >= (s.mainSeconds + s.frontSeconds) * 1000) {
+      if (s.flossSeconds > 0) {
+        t.flossing = true;
+        cameraOffRef.current();
+        setPause(null);
+        setFlossing(true);
+      } else {
+        finish(true);
+      }
+    }
   }
 
   async function finish(completed) {
@@ -215,11 +246,14 @@ export default function Brush({ profile, testMode = false, onExit }) {
   }
 
   function stopEarly() {
-    if (practice || window.confirm('Stop brushing? You need to finish to earn a piece.')) finish(false);
+    const ask = timesRef.current.flossing ? 'Stop flossing? You need to finish flossing to earn a brush credit.' : 'Stop brushing? You need to finish to earn a brush credit.';
+    if (practice || window.confirm(ask)) finish(false);
   }
 
   function skipAhead() {
-    timesRef.current.brushed = Math.min(timesRef.current.brushed + 30000, totalMs - 1000);
+    const t = timesRef.current;
+    if (t.flossing) t.flossed = Math.min(t.flossed + 30000, flossMs - 1000);
+    else t.brushed = Math.min(t.brushed + 30000, brushMs - 1000);
   }
 
   if (phase === 'error') {
@@ -243,12 +277,22 @@ export default function Brush({ profile, testMode = false, onExit }) {
   // for the first few seconds of each part.
   const intoZone = inFront ? brushedMs - mainMs : brushedMs - zoneIndex * (mainMs / 4);
   const switching = phase === 'brushing' && intoZone < SWITCH_MS;
-  const remaining = Math.max(0, Math.ceil((totalMs - brushedMs) / 1000));
-  const pct = Math.min(1, brushedMs / totalMs);
+  // Flossing: the first half for the top teeth, the second for the bottom.
+  const flossTop = flossedMs < flossMs / 2;
+  const intoFloss = flossTop ? flossedMs : flossedMs - flossMs / 2;
+  const flossSwitching = flossing && intoFloss < SWITCH_MS;
+  // The clock counts down brushing and flossing together.
+  const elapsed = brushedMs + flossedMs;
+  const remaining = Math.max(0, Math.ceil((totalMs - elapsed) / 1000));
+  const pct = Math.min(1, elapsed / totalMs);
   const R = 46;
 
   let message;
   if (phase === 'starting') message = 'Getting the camera ready…';
+  else if (flossing) {
+    if (flossSwitching) message = flossTop ? '🧵 Brushing done! Time to floss: start with the top teeth.' : '🔄 Switch! Now floss the bottom teeth.';
+    else message = FLOSS_CHEERS[cheer % FLOSS_CHEERS.length];
+  }
   else if (pause === 'face') message = "👀 I can't see you! Look at the camera.";
   else if (pause === 'motion') message = '⏸ Keep that brush moving!';
   else if (pause === 'moving') message = '⏸ Hold your head still!';
@@ -263,6 +307,7 @@ export default function Brush({ profile, testMode = false, onExit }) {
           <video ref={videoRef} playsInline muted autoPlay />
           <canvas ref={overlayRef} className="overlay" />
         </div>
+        {flossing && <div className="floss-panel"><span>🧵</span>Flossing time</div>}
         <svg className="ring" viewBox="0 0 100 100">
           <circle cx="50" cy="50" r={R} className="ring-track" />
           <circle cx="50" cy="50" r={R} className="ring-fill" strokeDasharray={2 * Math.PI * R}
@@ -272,16 +317,18 @@ export default function Brush({ profile, testMode = false, onExit }) {
 
       <div className="brush-side">
         {testMode && <div className="test-banner">Test mode — nothing is saved</div>}
-        {profile?.isTest && <div className="test-banner">Test kid — a new piece every time</div>}
+        {profile?.isTest && <div className="test-banner">Test kid — a credit every time</div>}
         <div className="time">{Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}</div>
-        <MouthMap zone={zone.key} />
+        <MouthMap zone={flossing ? (flossTop ? 'ftop' : 'fbottom') : zone.key} />
         <div className="zone-label">
-          {zone.label}{zone.side && <> on <b>this side</b> {zone.side === 'left' ? '👈' : '👉'}</>}
+          {flossing
+            ? <>🧵 Floss the <b>{flossTop ? 'top' : 'bottom'}</b> teeth</>
+            : <>{zone.label}{zone.side && <> on <b>this side</b> {zone.side === 'left' ? '👈' : '👉'}</>}</>}
         </div>
-        <div key={pause ? 'pause' : switching ? `switch-${zone.key}` : 'msg'}
-          className={`brush-message ${pause ? 'warn' : switching ? 'switch' : ''}`}>{message}</div>
+        <div key={flossing ? (flossSwitching ? `floss-${flossTop}` : 'floss') : pause ? 'pause' : switching ? `switch-${zone.key}` : 'msg'}
+          className={`brush-message ${pause ? 'warn' : (flossing ? flossSwitching : switching) ? 'switch' : ''}`}>{message}</div>
         {songName && <div className="brush-song">🎵 {songName}</div>}
-        {showInfo && status && (
+        {showInfo && status && !flossing && (
           <div className="tracking-info">
             face {status.faceVisible ? '✓' : '✗'} · mouth {status.mouth.toFixed(1)} · face moving {status.moving.toFixed(2)}
             · counts {status.score.toFixed(1)} / needs {status.threshold} · {status.stepMs.toFixed(0)} ms
@@ -298,7 +345,8 @@ export default function Brush({ profile, testMode = false, onExit }) {
 
 // Teeth map, drawn as seen in the mirror: the kid's left is on the left.
 function MouthMap({ zone }) {
-  const on = (k) => (zone === k ? 'tooth-zone active' : 'tooth-zone');
+  // ftop / fbottom: flossing the whole top or bottom row.
+  const on = (k) => (zone === k || zone === `f${k[0] === 't' ? 'top' : 'bottom'}` ? 'tooth-zone active' : 'tooth-zone');
   return (
     <svg className="mouth-map" viewBox="0 0 200 120">
       <rect x="10" y="8" width="88" height="46" rx="20" className={on('tl')} />

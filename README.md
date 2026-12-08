@@ -5,7 +5,10 @@ grown-ups' shared lists.
 
 - **Brushing**: the tablet's front camera checks the kid is really brushing.
   The countdown (2:00, then 0:15 for the front teeth) only moves while they
-  are. Stop brushing or walk away and it just waits. A tracking check done
+  are. Stop brushing or walk away and it just waits. Then the camera turns
+  off for 0:45 of flossing (top teeth, then bottom) while the song keeps
+  playing; the brush earns its credit once that's done too. Kids Setup →
+  Brushing sets the times (0 flossing turns it off). A tracking check done
   by a kid where they brush (standing at the sink, or sitting further
   away) can give them their own setting; with both saved, it picks by how
   big their face looks to the camera.
