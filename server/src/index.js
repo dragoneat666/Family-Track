@@ -370,6 +370,23 @@ function brushTuning(row) {
   }
   return out;
 }
+// How long this brush's flossing is: the set time for a brush started in the
+// flossing hours (server's time zone) when the kid hasn't flossed yet today,
+// otherwise 0. The test kid always flosses, so grown-ups can try it any time.
+function flossSecondsNow(row, settings = getSettings()) {
+  const n = settings.flossSeconds;
+  if (!(n > 0)) return 0;
+  if (row.is_test) return n;
+  const h = new Date().getHours();
+  const { flossFrom: from, flossUntil: until } = settings;
+  const inHours = from < until ? h >= from && h < until : h >= from || h < until;
+  if (!inHours) return 0;
+  const done = db.prepare('SELECT 1 FROM brush_sessions WHERE profile_id = ? AND local_date = ? AND seconds_flossed >= ?')
+    .get(row.id, today(), n - 2);
+  return done ? 0 : n;
+}
+app.get('/api/kids/:id/floss', (req, res) => res.json({ seconds: flossSecondsNow(profileRow(Number(req.params.id))) }));
+
 app.get('/api/kids/:id/brush-tuning', (req, res) => res.json(brushTuning(profileRow(Number(req.params.id)))));
 
 // Kids change this themselves in Settings (no PIN).
@@ -394,15 +411,16 @@ app.post('/api/kids/:id/brush', (req, res) => {
   // Why it paused (app 0.1.43 on); null from older apps.
   const p = req.body.pauses && typeof req.body.pauses === 'object' ? req.body.pauses : null;
   const secs = (v) => (p ? Math.max(0, Math.round((Number(v) || 0) * 10) / 10) : null);
+  const secondsFlossed = Number(req.body.secondsFlossed) > 0 ? Math.round(Number(req.body.secondsFlossed) * 10) / 10 : null;
 
   let credit = 0;
   let bonusCredit = 0;
   let sessionId = null;
   db.transaction(() => {
     const session = db.prepare(`
-      INSERT INTO brush_sessions (profile_id, local_date, seconds_brushed, seconds_paused, completed, paused_face, paused_motion, paused_moving, pause_count)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(profileId, date, secondsBrushed, secondsPaused, completed ? 1 : 0,
-      secs(p?.face), secs(p?.motion), secs(p?.moving), p ? Math.max(0, Math.round(Number(p.count) || 0)) : null);
+      INSERT INTO brush_sessions (profile_id, local_date, seconds_brushed, seconds_paused, completed, paused_face, paused_motion, paused_moving, pause_count, seconds_flossed)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(profileId, date, secondsBrushed, secondsPaused, completed ? 1 : 0,
+      secs(p?.face), secs(p?.motion), secs(p?.moving), p ? Math.max(0, Math.round(Number(p.count) || 0)) : null, secondsFlossed);
     sessionId = Number(session.lastInsertRowid);
     if (!completed) return;
     ({ credit, bonusCredit } = awardCredits(profileId, sessionId, 'brush', settings, isTest));
@@ -771,6 +789,8 @@ parent.put('/settings', (req, res) => {
   if (b.mainSeconds != null) patch.mainSeconds = clampInt(b.mainSeconds, 30, 600);
   if (b.frontSeconds != null) patch.frontSeconds = clampInt(b.frontSeconds, 0, 120);
   if (b.flossSeconds != null) patch.flossSeconds = clampInt(b.flossSeconds, 0, 300);
+  if (b.flossFrom != null) patch.flossFrom = clampInt(b.flossFrom, 0, 23);
+  if (b.flossUntil != null) patch.flossUntil = clampInt(b.flossUntil, 1, 24);
   if (b.hoursBetween != null) patch.hoursBetween = clampInt(b.hoursBetween, 0, 24);
   if (b.streakBrushes != null) patch.streakBrushes = clampInt(b.streakBrushes, 0, 20);
   if (['low', 'normal', 'high'].includes(b.sensitivity)) patch.sensitivity = b.sensitivity;
@@ -1420,7 +1440,8 @@ parent.get('/brush-sessions', (req, res) => {
     secondsBrushed: s.seconds_brushed, secondsPaused: s.seconds_paused, completed: !!s.completed, unlockedPiece: s.piece_name,
     bonusPiece: s.bonus_name, manual: !!s.manual,
     creditsEarned: s.credits_earned, bonusCredit: s.bonus_credits > 0,
-    pausedFace: s.paused_face, pausedMotion: s.paused_motion, pausedMoving: s.paused_moving, pauseCount: s.pause_count
+    pausedFace: s.paused_face, pausedMotion: s.paused_motion, pausedMoving: s.paused_moving, pauseCount: s.pause_count,
+    secondsFlossed: s.seconds_flossed
   })));
 });
 

@@ -644,7 +644,10 @@ const MIGRATIONS = [
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
   CREATE INDEX brush_credits_profile ON brush_credits(profile_id);
-  `
+  `,
+  // How long the kid flossed after this brush (flossing is once a day, in
+  // the evening; null = no flossing).
+  `ALTER TABLE brush_sessions ADD COLUMN seconds_flossed REAL;`
 ];
 
 const current = db.prepare('PRAGMA user_version').get().user_version;
@@ -660,7 +663,11 @@ const DEFAULT_SETTINGS = {
   mainSeconds: 120,
   frontSeconds: 15,
   // Flossing after brushing (camera off, the song keeps playing). 0 = none.
+  // Once a day, for a brush started from flossFrom o'clock until flossUntil
+  // (24 = midnight; a window can run past midnight, e.g. 20 to 2).
   flossSeconds: 45,
+  flossFrom: 17,
+  flossUntil: 24,
   // Each finished brush earns a brush credit (1 credit = 1 piece of any
   // character). A brush only earns one if it's at least hoursBetween hours
   // after the last one that did, so morning and evening both count but

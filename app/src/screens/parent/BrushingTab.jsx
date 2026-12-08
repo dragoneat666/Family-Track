@@ -3,6 +3,9 @@ import { api } from '../../api.js';
 import { useParentCall } from './useParentCall.js';
 import { SPOTS } from '../../brush/tuning.js';
 
+const HOURS = Array.from({ length: 25 }, (_, h) => h);
+const hourName = (h) => (h === 0 || h === 24 ? 'midnight' : h === 12 ? 'noon' : h < 12 ? `${h} AM` : `${h - 12} PM`);
+
 export default function BrushingTab({ onAuthLost }) {
   const { error, call } = useParentCall(onAuthLost);
   const [settings, setSettings] = useState(null);
@@ -41,8 +44,18 @@ export default function BrushingTab({ onAuthLost }) {
           <label className="inline">Flossing after (seconds)
             <input type="number" min="0" max="300" value={settings.flossSeconds ?? 45} onChange={set('flossSeconds')} />
           </label>
-          <p className="muted small">After brushing, the camera turns off and a flossing timer runs (top teeth, then bottom) while
-            the song keeps playing. The brush only earns its credit once flossing is done too. 0 = no flossing.</p>
+          <label className="inline">Floss for a brush started from
+            <select value={settings.flossFrom ?? 17} onChange={set('flossFrom')}>
+              {HOURS.slice(0, 24).map((h) => <option key={h} value={h}>{hourName(h)}</option>)}
+            </select>
+            until
+            <select value={settings.flossUntil ?? 24} onChange={set('flossUntil')}>
+              {HOURS.slice(1).map((h) => <option key={h} value={h}>{hourName(h)}</option>)}
+            </select>
+          </label>
+          <p className="muted small">Once a day, the first brush in those hours ends with flossing: the camera turns off and a flossing
+            timer runs (top teeth, then bottom) while the song keeps playing. That brush only earns its credit once flossing is done
+            too. Other brushes are just brushing. 0 seconds = no flossing.</p>
           <label className="inline">Brushes must be at least … hours apart
             <input type="number" min="0" max="24" value={settings.hoursBetween} onChange={set('hoursBetween')} />
           </label>
@@ -89,7 +102,8 @@ export default function BrushingTab({ onAuthLost }) {
                         .filter(([v]) => v >= 0.5).map(([v, w]) => `${fmt(Math.round(v))} ${w}`).join(' · ')}
                     </div>
                   )}</td>
-                <td>{s.creditsEarned > 0 ? `🪙 +${s.creditsEarned}${s.bonusCredit ? ' (🔥 bonus)' : ''}` : ''}
+                <td>{s.secondsFlossed > 0 && <div className="small">🧵 flossed {fmt(Math.round(s.secondsFlossed))}</div>}
+                  {s.creditsEarned > 0 ? `🪙 +${s.creditsEarned}${s.bonusCredit ? ' (🔥 bonus)' : ''}` : ''}
                   {s.unlockedPiece ? `🧩 ${s.unlockedPiece}` : ''}{s.bonusPiece ? `${s.unlockedPiece ? ' ' : ''}🔥 ${s.bonusPiece}` : ''}</td>
               </tr>
             ))}

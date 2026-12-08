@@ -6,9 +6,10 @@ import { drawOverlay } from '../brush/overlay.js';
 import { brushSong } from '../brush/song.js';
 
 // The brushing session. The countdown only moves while the camera sees the
-// kid actually brushing; otherwise it simply waits. Then (if flossSeconds)
-// the camera turns off and a plain flossing timer runs, top teeth then
-// bottom, with the song still playing. In test mode (from the
+// kid actually brushing; otherwise it simply waits. Then, once a day in the
+// evening (the server says how long: /floss), the camera turns off and a
+// plain flossing timer runs, top teeth then bottom, with the song still
+// playing. In test mode (from the
 // parent area) nothing is saved and the tracking numbers are always shown.
 
 // The main time is split evenly over these, in this order (30 s each with
@@ -78,12 +79,16 @@ export default function Brush({ profile, testMode = false, onExit }) {
         if (!canUseCamera) {
           throw new Error('Brushing uses the camera, so it only works in the Family Track app on a phone or tablet.');
         }
-        const [s, tuning] = await Promise.all([
+        const [settingsNow, floss, tuning] = await Promise.all([
           api.get('/api/settings'),
+          // Flossing time for this brush (0 when it isn't flossing time or
+          // they've flossed today). Test mode always flosses.
+          testMode || !profile ? null : api.get(`/api/kids/${profile.id}/floss`).catch(() => ({ seconds: 0 })),
           // The kid's own setting from a tracking check, if a grown-up saved one.
           profile && !testMode && !profile.isTest ? api.get(`/api/kids/${profile.id}/brush-tuning`).catch(() => null) : null
         ]);
         if (cancelled) return;
+        const s = floss ? { ...settingsNow, flossSeconds: floss.seconds } : settingsNow;
         setSettings(s);
         logRef.current.tuning = tuning;
         try {
@@ -234,6 +239,7 @@ export default function Brush({ profile, testMode = false, onExit }) {
         completed,
         secondsBrushed: t.brushed / 1000,
         secondsPaused: t.paused / 1000,
+        secondsFlossed: t.flossed / 1000,
         pauses: { face: sec(L.byReason.face), motion: sec(L.byReason.motion), moving: sec(L.byReason.moving), count: L.pauses.length }
       });
       sendLog(r?.sessionId);
