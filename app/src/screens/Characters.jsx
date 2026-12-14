@@ -8,7 +8,7 @@ import { Sheet } from '../lists/ui.jsx';
 import { creditWord } from '../brush/credits.js';
 
 // The kids' Characters screen: every character, how far along they are on
-// each, and spending brush credits on pieces of any of them.
+// each, and spending credits on pieces of any of them.
 
 const KIND = {
   build: { emoji: '🤖', verb: 'Build', doing: 'Building now' },
@@ -56,11 +56,13 @@ function Badge({ c }) {
 export function Characters({ profile, onExit, onOpen }) {
   const [list, setList] = useState(null);
   const [credits, setCredits] = useState(null);
+  const [price, setPrice] = useState(200);
   const [error, setError] = useState('');
   useEffect(() => {
     api.get(`/api/kids/${profile.id}/characters`).then((r) => {
       setList(r.characters);
       setCredits(r.credits ?? 0);
+      setPrice(r.piecePrice ?? 1);
     }).catch((e) => setError(e.message));
   }, [profile.id]);
 
@@ -72,8 +74,8 @@ export function Characters({ profile, onExit, onOpen }) {
       </header>
       {error && <p className="error">{error}</p>}
       {!list && !error && <div className="spinner" />}
-      {credits > 0 && <p className="credits-line">🪙 You have {creditWord(credits)}! Tap a character or background to unlock a piece.</p>}
-      {credits === 0 && <p className="muted">Brush your teeth to earn brush credits, then unlock pieces here.</p>}
+      {credits >= price && <p className="credits-line">🪙 You have {creditWord(credits)}! Tap a character or background to unlock a piece ({creditWord(price)} each).</p>}
+      {credits != null && credits < price && <p className="muted">🪙 You have {creditWord(credits)}. A piece is {creditWord(price)}: brush your teeth and do your daily list to earn more.</p>}
       {list?.length === 0 && <p className="muted">No characters yet. Ask a grown-up to add some!</p>}
       <div className="char-grid">
         {list?.filter((c) => c.kind !== 'scene').map((c) => <Tile key={c.id} c={c} onOpen={onOpen} />)}
@@ -105,6 +107,7 @@ function Tile({ c, onOpen }) {
 export function CharacterDetail({ profile, characterId, onExit, onBuild }) {
   const [c, setC] = useState(null);
   const [credits, setCredits] = useState(0);
+  const [price, setPrice] = useState(200);
   const [background, setBackground] = useState(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -115,6 +118,7 @@ export function CharacterDetail({ profile, characterId, onExit, onBuild }) {
       const r = await api.get(`/api/kids/${profile.id}/characters/${characterId}`);
       setC(r.character);
       setCredits(r.credits ?? 0);
+      setPrice(r.piecePrice ?? 1);
       setBackground(r.background || null);
     } catch (e) {
       setError(e.message);
@@ -132,7 +136,7 @@ export function CharacterDetail({ profile, characterId, onExit, onBuild }) {
   }
   useEffect(() => { load(); }, [characterId]);
 
-  // Spend a credit on the next piece, then go build it.
+  // Spend credits on the next piece, then go build it.
   async function unlock() {
     setSaving(true);
     setError('');
@@ -198,12 +202,12 @@ export function CharacterDetail({ profile, characterId, onExit, onBuild }) {
                 </p>
                 <p className="credits-line">🪙 You have {creditWord(credits)}</p>
                 {c.nextPiece && (
-                  <button className="btn primary big" onClick={unlock} disabled={saving || credits < 1}>🔓 Unlock {scene ? 'a piece' : `the ${c.nextPiece}`} (1 🪙)</button>
+                  <button className="btn primary big" onClick={unlock} disabled={saving || credits < price}>🔓 Unlock {scene ? 'a piece' : `the ${c.nextPiece}`} ({price} 🪙)</button>
                 )}
                 <button className={`btn big${n.waiting ? ' primary' : ''}`} onClick={onBuild} disabled={!n.waiting}>
                   {k.emoji} {k.verb} {c.name}
                 </button>
-                {credits < 1 && c.nextPiece && <p className="muted small">Brush your teeth to earn a credit, then unlock the next piece!</p>}
+                {credits < price && c.nextPiece && <p className="muted small">{price - credits} more credits to unlock the next piece: brush your teeth and do your daily list!</p>}
                 {c.active
                   ? <p className="char-active">✓ {scene ? 'Working on this one' : 'Your character now'}</p>
                   : <button className="btn" onClick={makeActive} disabled={saving}>⭐ {scene ? 'Work on this one' : 'Set as my character'}</button>}

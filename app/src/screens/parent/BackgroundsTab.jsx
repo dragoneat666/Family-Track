@@ -3,7 +3,7 @@ import { api } from '../../api.js';
 import { useParentCall } from './useParentCall.js';
 import SceneThumb from '../../scenes/SceneThumb.jsx';
 
-// Backgrounds: picture puzzles the kids put together (one brush credit per piece),
+// Backgrounds: picture puzzles the kids put together (bought a piece at a time with credits),
 // then stand their characters in front of. They're kept in groups
 // ("K-pop Demon Hunters", "Transformers"); a kid picks a background from a
 // group. Make a group, then add backgrounds to it.
@@ -83,7 +83,7 @@ export default function BackgroundsTab({ onAuthLost }) {
     <div className="stack">
       {error && <p className="error">{error}</p>}
       {uploading}
-      <p className="muted">Picture puzzles the kids put together, one brush credit per piece. When a kid finishes one, they can
+      <p className="muted">Picture puzzles the kids put together, buying a piece at a time with credits. When a kid finishes one, they can
         make it their phone or tablet background, and stand any of their characters in front of it. Kids pick backgrounds by group. Characters and songs go in the same groups.</p>
       {newGroup === null ? (
         <div className="row"><button className="btn primary" onClick={() => setNewGroup('')}>＋ New group</button></div>
@@ -197,7 +197,7 @@ function AddBackground({ groupId, upload, setError, onDone, onCancel }) {
       <label>Picture (JPG or PNG)
         <input type="file" accept="image/*" ref={picture} />
       </label>
-      <p className="muted small">It’s cut into 9 jigsaw pieces, one for each brush credit. Once a kid finishes it, they can put it
+      <p className="muted small">It’s cut into 9 jigsaw pieces, bought one at a time with credits. Once a kid finishes it, they can put it
         behind their characters or make it their phone or tablet background (wide pictures fill a tablet best).</p>
       <div className="row">
         <button className="btn primary">Upload</button>

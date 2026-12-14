@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { api, clock } from '../../api.js';
 import { useParentCall } from './useParentCall.js';
+import { num, creditsText } from '../../credits/data.js';
 
-// Each kid at a glance: brushed today?, brush credits, brushes in a row, how
-// far along their build is, and a button to give a brush credit when the
-// camera didn't count a brush.
+// Each kid at a glance: brushed today?, credits, today's list, brushes in a
+// row, how far along their build is, and a button to tick a brushing when
+// the camera didn't count a brush. (The rest is on the Credits screen.)
 export default function OverviewTab({ onAuthLost }) {
   const { error, call } = useParentCall(onAuthLost);
   const [kids, setKids] = useState(null);
@@ -16,12 +17,12 @@ export default function OverviewTab({ onAuthLost }) {
   }
   useEffect(() => { load(); }, []);
 
-  async function giveCredit(k) {
-    const extra = k.nextCreditAt ? `\n\nThey earned one recently (brushing earns the next after ${clock(k.nextCreditAt)}); this gives one more anyway.` : '';
-    if (!window.confirm(`Give ${k.profile.name} a brush credit?\n\nUse this when they brushed but the camera didn't count it. It counts as a brush (and toward brushes in a row), so the wait before the next credit starts now.${extra}`)) return;
+  async function giveBrush(k) {
+    if (!window.confirm(`Tick a brushing for ${k.profile.name}?\n\nUse this when they brushed but the camera didn't count it. It ticks this morning's or this evening's brushing on their daily list (by the time now) and counts as a brush toward brushes in a row. For another day, use the Credits screen.`)) return;
     const r = await call(() => api.post(`/api/parent/profiles/${k.profile.id}/give-credit`));
     if (r) {
-      setMsg(`${k.profile.name} got a brush credit${r.bonusCredit ? ' and a streak bonus' : ''}: ${r.credits} to spend on the Characters screen.`);
+      const bonus = [r.bonusCredit && 'a streak bonus', r.weekBonus && 'the week bonus', r.dayBonus && 'the day bonus'].filter(Boolean).join(' and ');
+      setMsg(`${k.profile.name}'s ${r.item === 'brush_am' ? 'morning' : 'evening'} brushing is ticked: +${num(r.credit)}${bonus ? ` plus ${bonus}` : ''}. ${creditsText(r.credits)} now.`);
       load();
     }
   }
@@ -43,12 +44,14 @@ export default function OverviewTab({ onAuthLost }) {
                 ? `🪥 Brushed today ✓${k.brushesToday > 1 ? ` (${k.brushesToday}×)` : ''}`
                 : `🪥 Not brushed yet today${k.lastBrushed ? ` · last ${k.lastBrushed}` : ''}`}
             </div>
-            <div className="small">🪙 {k.credits ?? 0} brush {k.credits === 1 ? 'credit' : 'credits'} to spend</div>
+            <div className="small">🪙 {creditsText(k.credits ?? 0)}
+              {k.todayList?.total > 0 && ` · 📋 ${k.todayList.done} of ${k.todayList.total} done today`}
+              {k.todayList?.asked > 0 && ` · ⏳ ${k.todayList.asked} asked`}</div>
             {k.streak?.streakBrushes > 0 && k.streak.run > 0 && (
               <div className="small">🔥 {k.streak.run} {k.streak.run === 1 ? 'brush' : 'brushes'} in a row
-                {k.streak.on ? ` · on a streak, bonus credit in ${k.streak.toBonus}` : ` · ${k.streak.toStreak} more for a streak`}</div>
+                {k.streak.on ? ` · on a streak, bonus in ${k.streak.toBonus}` : ` · ${k.streak.toStreak} more for a streak`}</div>
             )}
-            {k.nextCreditAt && <div className="muted small">Next credit from brushing after {clock(k.nextCreditAt)}</div>}
+            {k.nextCreditAt && <div className="muted small">Brushing counts again after {clock(k.nextCreditAt)}</div>}
             {k.character?.total != null ? (
               <>
                 <div className="small">{k.character.name}: {k.character.placed} of {k.character.total} pieces placed
@@ -58,7 +61,7 @@ export default function OverviewTab({ onAuthLost }) {
             ) : (
               <div className="muted small">{k.character ? `${k.character.name} is getting ready…` : 'Not building anything yet'}</div>
             )}
-            <button className="btn small" onClick={() => giveCredit(k)}>🎁 Give a brush credit</button>
+            <button className="btn small" onClick={() => giveBrush(k)}>🪥 Tick a brushing</button>
           </div>
         ))}
       </div>

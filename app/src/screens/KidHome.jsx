@@ -6,7 +6,7 @@ import { MyDayCard } from '../kids/MyDay.jsx';
 import { money } from '../chores/money.js';
 import { streakLine, creditWord } from '../brush/credits.js';
 
-export default function KidHome({ profile, onBrush, onBuild, onCharacters, onCharacter, onExercises, onChores, onWeek, onContacts, onSettings }) {
+export default function KidHome({ profile, onBrush, onBuild, onCharacters, onCharacter, onExercises, onChores, onCredits, onWeek, onContacts, onSettings }) {
   const [state, setState] = useState(null);
   const [error, setError] = useState('');
   const [chores, setChores] = useState(null);
@@ -25,10 +25,13 @@ export default function KidHome({ profile, onBrush, onBuild, onCharacters, onCha
   const placed = ready ? c.pieces.filter((p) => p.placed).length : 0;
   const waiting = ready ? c.pieces.filter((p) => p.unlocked && !p.placed).length : 0;
   const credits = state?.credits ?? 0;
+  const price = state?.piecePrice ?? 200;
+  const canBuy = credits >= price;
   const streakText = streakLine(state?.streak);
-  // Nothing waiting to build but a credit to spend: open the character's page
-  // (where the unlock button is) instead of an empty build.
-  const openBuild = () => (ready && !waiting && c.nextPiece && credits > 0 && onCharacter ? onCharacter(c.id) : onBuild());
+  const list = state?.todayList;
+  // Nothing waiting to build but enough credits for a piece: open the
+  // character's page (where the unlock button is) instead of an empty build.
+  const openBuild = () => (ready && !waiting && c.nextPiece && canBuy && onCharacter ? onCharacter(c.id) : onBuild());
 
   return (
     <div className="kid-home" style={{ '--c': profile.color }}>
@@ -63,7 +66,7 @@ export default function KidHome({ profile, onBrush, onBuild, onCharacters, onCha
               <span className="progress"><i style={{ width: `${(placed / Math.max(1, c.pieces.length)) * 100}%` }} /></span>
               <span className="small">{placed} of {c.pieces.length} pieces</span>
               {waiting > 0 && <span className="badge new">{waiting === 1 ? 'New piece!' : `${waiting} new pieces!`}</span>}
-              {credits > 0 && <span className="streak-chip">🪙 {creditWord(credits)} to spend</span>}
+              {canBuy && <span className="streak-chip">🪙 {creditWord(credits)} to spend</span>}
             </button>
           ) : c?.status === 'processing' ? (
             <div className="big-action disabled">
@@ -74,7 +77,20 @@ export default function KidHome({ profile, onBrush, onBuild, onCharacters, onCha
             <button className="big-action build" onClick={onCharacters}>
               <span className="big-emoji">🧩</span>
               <span className="big-label">Pick a character to unlock!</span>
-              {credits > 0 && <span className="streak-chip">🪙 {creditWord(credits)} to spend</span>}
+              {canBuy && <span className="streak-chip">🪙 {creditWord(credits)} to spend</span>}
+            </button>
+          )}
+
+          {onCredits && (
+            <button className="big-action credits" onClick={onCredits}>
+              <span className="big-emoji">🪙</span>
+              <span className="big-label">Credits</span>
+              <span className="small">{creditWord(credits)}</span>
+              {list?.total > 0 && (
+                <span className={`badge${list.done >= list.total ? ' done' : ''}`}>
+                  {list.done >= list.total ? 'All done today ✓' : `${list.done} of ${list.total} done today`}
+                </span>
+              )}
             </button>
           )}
 

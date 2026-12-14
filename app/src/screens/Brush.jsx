@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, canUseCamera, clock } from '../api.js';
-import { streakLine } from '../brush/credits.js';
+import { streakLine, creditWord } from '../brush/credits.js';
+import { num, weekLine } from '../credits/data.js';
 import { openCamera, startTracker } from '../brush/tracker.js';
 import { drawOverlay } from '../brush/overlay.js';
 import { brushSong } from '../brush/song.js';
@@ -252,7 +253,7 @@ export default function Brush({ profile, testMode = false, onExit }) {
   }
 
   function stopEarly() {
-    const ask = timesRef.current.flossing ? 'Stop flossing? You need to finish flossing to earn a brush credit.' : 'Stop brushing? You need to finish to earn a brush credit.';
+    const ask = timesRef.current.flossing ? 'Stop flossing? You need to finish flossing to earn your credits.' : 'Stop brushing? You need to finish to earn your credits.';
     if (practice || window.confirm(ask)) finish(false);
   }
 
@@ -323,7 +324,7 @@ export default function Brush({ profile, testMode = false, onExit }) {
 
       <div className="brush-side">
         {testMode && <div className="test-banner">Test mode — nothing is saved</div>}
-        {profile?.isTest && <div className="test-banner">Test kid — a credit every time</div>}
+        {profile?.isTest && <div className="test-banner">Test kid — earns every time</div>}
         <div className="time">{Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}</div>
         <MouthMap zone={flossing ? (flossTop ? 'ftop' : 'fbottom') : zone.key} />
         <div className="zone-label">
@@ -394,10 +395,13 @@ function BrushResult({ result, profile, testMode, onExit }) {
   const st = result.state;
   const c = st?.character;
   const credits = result.credits ?? st?.credits ?? 0;
+  const price = st?.piecePrice ?? 200;
+  const canBuy = credits >= price;
   const line = streakLine(st?.streak);
-  // A credit to spend and a next piece on the character they're working on:
+  const when = result.item === 'brush_am' ? 'morning' : 'evening';
+  // Enough credits and a next piece on the character they're working on:
   // one tap unlocks it and goes to build it.
-  const canUnlock = credits > 0 && c?.status === 'ready' && !!c.nextPiece;
+  const canUnlock = canBuy && c?.status === 'ready' && !!c.nextPiece;
 
   async function unlock() {
     setBusy(true);
@@ -416,19 +420,24 @@ function BrushResult({ result, profile, testMode, onExit }) {
       <div className="card narrow result celebrate">
         <div className="result-emoji">{result.credit ? '🪙' : '⭐'}</div>
         <h2>Sparkly teeth!</h2>
-        {result.credit
-          ? <p>You earned a <b>brush credit</b>!</p>
-          : <p>{st?.nextCreditAt ? `Great job! Brush again after ${clock(st.nextCreditAt)} to earn your next credit.` : 'Great job!'}</p>}
-        {result.bonusCredit > 0 && <p className="streak-bonus">🔥 Streak bonus! You got 1 more credit!</p>}
+        {result.credit > 0
+          ? <p>You earned <b>+{num(result.credit)} credits</b> for your {when} brushing!</p>
+          : result.already
+            ? <p>Great job! Your {when} brushing is already ticked off.</p>
+            : <p>{st?.nextCreditAt ? `Great job! Brush again after ${clock(st.nextCreditAt)} to earn more credits.` : 'Great job!'}</p>}
+        {result.bonusCredit > 0 && <p className="streak-bonus">🔥 Streak bonus! +{num(result.bonusCredit)} more!</p>}
+        {result.weekBonus > 0 && <p className="streak-bonus">🏆 A whole week of brushing twice a day! +{num(result.weekBonus)}!</p>}
+        {result.dayBonus > 0 && <p className="streak-bonus">⭐ Everything on today’s list done! +{num(result.dayBonus)}!</p>}
         {line && <p className="small">{line}</p>}
-        {credits > 0 && <p>You have <b>{credits} {credits === 1 ? 'credit' : 'credits'}</b> to spend on pieces.</p>}
+        {!result.weekBonus && result.item === 'brush_pm' && weekLine(st?.week) && <p className="small">{weekLine(st.week)}</p>}
+        <p>You have <b>{creditWord(credits)}</b>{canBuy ? ' to spend on pieces.' : `. A piece is ${num(price)}.`}</p>
         {canUnlock && (
           <button className="btn primary big" onClick={unlock} disabled={busy}>🔓 Unlock {c.kind === 'scene' ? 'a piece of' : `the ${c.nextPiece} for`} {c.name}</button>
         )}
-        {credits > 0 && (
+        {canBuy && (
           <button className={`btn big${canUnlock ? '' : ' primary'}`} onClick={() => onExit('characters')} disabled={busy}>⭐ Pick a character</button>
         )}
-        <button data-back className={credits > 0 ? 'btn link' : 'btn primary big'} onClick={() => onExit(false)}>{credits > 0 ? 'Later' : 'OK'}</button>
+        <button data-back className={canBuy ? 'btn link' : 'btn primary big'} onClick={() => onExit(false)}>{canBuy ? 'Later' : 'OK'}</button>
         {err && <p className="error">{err}</p>}
       </div>
     </div>

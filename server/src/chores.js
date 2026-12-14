@@ -3,6 +3,7 @@ import { db } from './db.js';
 import { httpError, requireAdult } from './auth.js';
 import { today } from './config.js';
 import { weekStart, onWeek, cleanEvery, fromDay } from './weeks.js';
+import { choreChecked, choreUnchecked } from './credits.js';
 
 // Chores that earn the kids allowance money. Grown-ups make them: a name,
 // how often (some number of times a week, any day: "Dishes" 3 times; or on
@@ -157,6 +158,8 @@ function checkOff(c, kids, account, day = today()) {
     const doneId = db.prepare('INSERT INTO chore_done (chore_id, day, by_account) VALUES (?, ?, ?)').run(c.id, day, account.id).lastInsertRowid;
     const add = db.prepare('INSERT INTO money (profile_id, cents, done_id, by_account) VALUES (?, ?, ?, ?)');
     for (const k of kids) add.run(k, c.cents, doneId, account.id);
+    // ... and ticks their daily list's chore (credits, not money).
+    choreChecked(kids, day, account);
   })();
 }
 
@@ -276,6 +279,7 @@ choresRouter.post('/:id/done', (req, res) => {
 choresRouter.delete('/done/:id', (req, res) => {
   const id = Number(req.params.id);
   db.transaction(() => {
+    choreUnchecked(id);
     db.prepare('DELETE FROM money WHERE done_id = ?').run(id);
     db.prepare('DELETE FROM chore_done WHERE id = ?').run(id);
   })();

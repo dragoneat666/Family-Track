@@ -647,7 +647,59 @@ const MIGRATIONS = [
   `,
   // How long the kid flossed after this brush (flossing is once a day, in
   // the evening; null = no flossing).
-  `ALTER TABLE brush_sessions ADD COLUMN seconds_flossed REAL;`
+  `ALTER TABLE brush_sessions ADD COLUMN seconds_flossed REAL;`,
+  // The daily list (credits.js): things kids do each day for credits, and
+  // each kid's marks on each day. Credits go up 100 times (a brush was 1, now
+  // 100). The list starts with the grown-ups' first ballpark; all of it can
+  // be changed in Kids Setup -> Credits.
+  () => {
+    db.exec(`
+    CREATE TABLE daily_items (
+      id INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      emoji TEXT,
+      kind TEXT NOT NULL DEFAULT 'ask', -- ask (a kid asks, a grown-up OKs) | chore | brush_am | brush_pm
+      credits INTEGER NOT NULL,
+      time_label TEXT,                  -- "Before bed"
+      days TEXT,                        -- JSON weekdays 0-6; null = every day
+      kids TEXT,                        -- JSON profile ids; null = every kid
+      sort INTEGER NOT NULL DEFAULT 0,
+      created_on TEXT NOT NULL,         -- local date added: earlier days don't list it
+      deleted_on TEXT                   -- local date taken off: from then on it's gone
+    );
+    CREATE TABLE daily_marks (
+      id INTEGER PRIMARY KEY,
+      item_id INTEGER NOT NULL REFERENCES daily_items(id) ON DELETE CASCADE,
+      profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+      day TEXT NOT NULL,
+      status TEXT NOT NULL,             -- asked | no | done | skipped
+      source TEXT,                      -- brush | chore | ask | grown-up
+      by_account INTEGER,
+      session_id INTEGER REFERENCES brush_sessions(id) ON DELETE SET NULL,
+      asked_at TEXT,
+      done_at TEXT,
+      UNIQUE (item_id, profile_id, day)
+    );
+    CREATE INDEX daily_marks_kid_day ON daily_marks(profile_id, day);
+    ALTER TABLE brush_credits ADD COLUMN mark_id INTEGER REFERENCES daily_marks(id) ON DELETE SET NULL;
+    ALTER TABLE brush_credits ADD COLUMN day TEXT;
+    ALTER TABLE brush_credits ADD COLUMN note TEXT;
+    ALTER TABLE brush_credits ADD COLUMN by_account INTEGER;
+    UPDATE brush_credits SET amount = amount * 100;
+    `);
+    const d = new Date();
+    const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const add = db.prepare('INSERT INTO daily_items (name, emoji, kind, credits, time_label, days, sort, created_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    [
+      ['Brush teeth', '🪥', 'brush_am', 100, 'Morning', null],
+      ['Homework or brain work', '📝', 'ask', 50, 'After school', '[1,2,3,4,5]'],
+      ['A chore', '🧹', 'chore', 50, '', null],
+      ['Exercise: arms', '💪', 'ask', 50, 'Before bed', null],
+      ['Exercise: legs', '🦵', 'ask', 50, 'Before bed', null],
+      ['Brush teeth', '🪥', 'brush_pm', 100, 'Before bed', null],
+      ['Read for 15 minutes', '📚', 'ask', 100, 'In bed', null]
+    ].forEach((x, n) => add.run(...x, n + 1, day));
+  }
 ];
 
 const current = db.prepare('PRAGMA user_version').get().user_version;
@@ -668,14 +720,23 @@ const DEFAULT_SETTINGS = {
   flossSeconds: 45,
   flossFrom: 17,
   flossUntil: 24,
-  // Each finished brush earns a brush credit (1 credit = 1 piece of any
-  // character). A brush only earns one if it's at least hoursBetween hours
-  // after the last one that did, so morning and evening both count but
-  // brushing twice in a row doesn't.
+  // A finished brush counts (for credits and streaks) if it's at least
+  // hoursBetween hours after the last one that counted, so morning and
+  // evening both count but brushing twice in a row doesn't.
   hoursBetween: 6,
-  // This many brushes in a row is a streak, and every this-many-th brush in
-  // a row (4th, 8th, ...) earns a bonus credit. 0 = no streaks.
+  // Credits (credits.js). A counted brush ticks the daily list's morning
+  // brushing if it's before brushSplitHour o'clock, else the evening one,
+  // and earns what that item is worth. Every streakBrushes-th brush in a row
+  // (4th, 8th, ...) earns streakBonus more (streakBrushes 0 = no streaks);
+  // both brushings ticked 7 days in a row earns weekBonus; everything on a
+  // day's list done earns dayBonus. A piece of a character or background
+  // costs piecePrice.
+  brushSplitHour: 15,
   streakBrushes: 4,
+  streakBonus: 100,
+  weekBonus: 500,
+  dayBonus: 100,
+  piecePrice: 200,
   // 'low' | 'normal' | 'high' — how much movement counts as brushing.
   sensitivity: 'normal',
   showTrackingInfo: false

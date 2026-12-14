@@ -6,6 +6,7 @@ import BackgroundsTab from './BackgroundsTab.jsx';
 import SongsTab from './SongsTab.jsx';
 import ChoresScreen from '../../chores/ChoresScreen.jsx';
 import ChoreAsks from '../../chores/ChoreAsks.jsx';
+import CreditsScreen from '../../credits/CreditsScreen.jsx';
 import BrushingTab from './BrushingTab.jsx';
 import TestTab from './TestTab.jsx';
 import ExercisesTab from './ExercisesTab.jsx';
@@ -36,6 +37,7 @@ const SCREENS = {
   contacts: { emoji: '📇', title: 'Contacts', under: 'home' },
   recipes: { emoji: '🍽️', title: 'Meals', under: 'home' },
   chores: { emoji: '🧹', title: 'Chores', under: 'home' },
+  credits: { emoji: '🪙', title: 'Credits', under: 'home' },
   kids: { emoji: '🧒', title: 'Kids Setup', under: 'home' },
   characters: { emoji: '🤖', title: 'Characters', under: 'kids', note: 'What the kids build and dress up' },
   backgrounds: { emoji: '🖼️', title: 'Backgrounds', under: 'kids', note: 'Picture puzzles, in groups' },
@@ -89,9 +91,9 @@ function FamilyScreens({ account, onSettings, onAuthLost }) {
   useEffect(() => notify.onTap((tap) => {
     if (tap.screen === 'list') openList(tap.list, tap.item);
     else if (tap.screen === 'calendar') openCalendar({ event: tap.event, occ: tap.occ });
-    else if (tap.screen === 'reminders') {
+    else if (tap.screen === 'reminders' || tap.screen === 'credits') {
       setFullScreen(null);
-      setScreen('reminders');
+      setScreen(tap.screen);
     }
   }), []);
 
@@ -133,6 +135,7 @@ function FamilyScreens({ account, onSettings, onAuthLost }) {
         {screen === 'contacts' && <ContactsScreen canEdit onAuthLost={onAuthLost} />}
         {screen === 'recipes' && <RecipesScreen canEdit onAuthLost={onAuthLost} shared={shared} />}
         {screen === 'chores' && <ChoresScreen onAuthLost={onAuthLost} />}
+        {screen === 'credits' && <CreditsScreen onAuthLost={onAuthLost} />}
         {screen === 'kids' && (
           <div className="stack">
             <OverviewTab onAuthLost={onAuthLost} />
@@ -161,9 +164,11 @@ function Home({ open, openCalendar }) {
   const meals = useMeals();
   const [kids, setKids] = useState(null);
   const [chores, setChores] = useState(null);
+  const [asks, setAsks] = useState(null);
   useEffect(() => {
     api.get('/api/parent/overview').then(setKids).catch(() => { /* no server right now: the button still works */ });
     api.get('/api/chores').then(setChores).catch(() => {});
+    api.get('/api/credits/asks').then((r) => setAsks(r.asks.filter((a) => !a.kid.isTest))).catch(() => {});
     refreshReminders().catch(() => {});
     refreshCalendar().catch(() => {});
     refreshContacts().catch(() => {});
@@ -185,11 +190,19 @@ function Home({ open, openCalendar }) {
           note={contacts.data?.contacts.length ? `${contacts.data.contacts.length} ${contacts.data.contacts.length === 1 ? 'person' : 'people'}` : ''} />
         <Tile tone="recipes" emoji="🍽️" title="Meals" onClick={() => open('recipes')} note={tonightNote(meals.days)} />
         <Tile tone="chores" emoji="🧹" title="Chores" onClick={() => open('chores')} note={choresNote(chores)} />
+        <Tile tone="credits" emoji="🪙" title="Credits" onClick={() => open('credits')}
+          note={asks?.length ? `⏳ ${asks.length} waiting for your OK` : creditsNote(kids)} />
         <Tile tone="kids" emoji="🧒" title="Kids Setup" onClick={() => open('kids')}
           note={kids?.length ? `🪥 ${brushed} of ${kids.length} brushed today` : ''} />
       </div>
     </main>
   );
+}
+
+// "🦖 3 of 6 · 🦄 6 of 6 today"
+function creditsNote(kids) {
+  const withList = kids?.filter((k) => k.todayList?.total) || [];
+  return withList.map((k) => `${k.profile.emoji} ${k.todayList.done} of ${k.todayList.total}`).join(' · ') + (withList.length ? ' today' : '');
 }
 
 // "4 left this week"

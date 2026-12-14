@@ -54,19 +54,19 @@ export default function BrushingTab({ onAuthLost }) {
             </select>
           </label>
           <p className="muted small">Once a day, the first brush in those hours ends with flossing: the camera turns off and a flossing
-            timer runs (top teeth, then bottom) while the song keeps playing. That brush only earns its credit once flossing is done
+            timer runs (top teeth, then bottom) while the song keeps playing. That brush only counts once flossing is done
             too. Other brushes are just brushing. 0 seconds = no flossing.</p>
           <label className="inline">Brushes must be at least … hours apart
             <input type="number" min="0" max="24" value={settings.hoursBetween} onChange={set('hoursBetween')} />
           </label>
-          <p className="muted small">Each finished brush earns a brush credit, and kids spend 1 credit on the next piece of any character
-            or background. A brush sooner than the hours above after the last one still gets a “great job”, but no credit.
-            With 6 hours, morning and bedtime brushing each earn one.</p>
-          <label className="inline">Streak: bonus credit every … brushes in a row
+          <p className="muted small">A finished brush ticks the morning or evening brushing on the kid’s daily list (what each is worth,
+            and the bonuses, are on the Credits screen). A brush sooner than the hours above after the last one still gets a
+            “great job”, but doesn’t count. With 6 hours, morning and bedtime brushing each count.</p>
+          <label className="inline">Streak: a bonus every … brushes in a row
             <input type="number" min="0" max="20" value={settings.streakBrushes} onChange={set('streakBrushes')} />
           </label>
           <p className="muted small">That many brushes in a row is a streak 🔥, and every that-many-th brush in a row (4th, 8th, 12th…) earns
-            a bonus credit. “In a row” means no morning or bedtime brush missed (each within 17 hours of the last). 0 = no streaks.</p>
+            the streak bonus. “In a row” means no morning or bedtime brush missed (each within 17 hours of the last). 0 = no streaks.</p>
           <label className="inline">How much movement counts as brushing
             <select value={settings.sensitivity} onChange={set('sensitivity')}>
               <option value="low">A lot (strict)</option>

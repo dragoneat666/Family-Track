@@ -1061,3 +1061,47 @@ input.line-text { font: inherit; padding: 4px 8px; }
 .kid-money-list li { display: grid; grid-template-columns: 6.5em 1fr auto; gap: 10px; align-items: baseline; padding: 10px 14px; border-radius: 14px; background: var(--card); font-size: 1.1rem; }
 .dance-pick { font-size: 1.05rem; padding: 10px 12px; max-width: 60vw; }
 .floating-error { position: fixed; left: 16px; right: 16px; bottom: 90px; text-align: center; }
+
+/* Credits: the daily list (credits/) */
+.home-tile.credits { background: linear-gradient(135deg, #f7b733, #fc6d3f); }
+.big-action.credits { background: linear-gradient(135deg, #ffca28, #ff8f00); }
+.big-action.credits .badge { background: rgba(255, 255, 255, 0.9); color: #b45309; }
+.big-action.credits .badge.done { color: var(--good); }
+.credits-total { background: linear-gradient(135deg, #ffca28, #ff8f00); }
+.credits-daynav { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.credits-daynav h2, .credits-daynav h3 { margin: 0; text-align: center; flex: 1; }
+.credits-back-today { align-self: center; }
+.credits-day-bonus { margin: 0; padding: 10px 16px; border-radius: 14px; background: var(--note-bg); color: var(--note-text); font-weight: 800; font-size: 1.15rem; text-align: center; }
+.credits-day-bonus.got { background: color-mix(in srgb, var(--good) 18%, var(--card)); color: var(--text); }
+.credits-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.credits-item { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px 12px; padding: 14px 16px; border-radius: 18px; background: var(--card); border: 3px solid color-mix(in srgb, var(--c, var(--brand)) 35%, transparent); }
+.credits-item.done { border-color: color-mix(in srgb, var(--good) 60%, transparent); }
+.credits-item.skipped { opacity: 0.55; }
+.credits-item.asked { border-color: var(--warn); }
+.credits-item-emoji { font-size: 2rem; }
+.credits-item-name { font-size: 1.3rem; font-weight: 800; display: flex; flex-direction: column; }
+.credits-item-time { font-size: 0.95rem; font-weight: 600; color: var(--muted); }
+.credits-item-pay { font-size: 1.3rem; font-weight: 800; color: #d97706; }
+.credits-item-state { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; font-weight: 600; }
+.credits-item.done .credits-item-state, .credits-item.skipped .credits-item-state { justify-content: flex-start; }
+.credits-done { color: var(--good); }
+.credits-waiting { color: var(--warn-text); font-weight: 700; }
+.credits-lines .credits-line { margin: 0; }
+.credits-asks h3, .credits-screen .card h3 { margin: 0; }
+.credits-ask-list, .credits-admin-list, .credits-history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.credits-ask-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 12px; border-left: 5px solid var(--c, var(--brand)); background: var(--soft); }
+.credits-kids .btn.primary { background: var(--c, var(--brand)); border-color: var(--c, var(--brand)); }
+.credits-kid-total { align-items: center; }
+.credits-admin-item { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; padding: 8px 10px; border-radius: 12px; background: var(--soft); }
+.credits-admin-item.done { background: color-mix(in srgb, var(--good) 14%, var(--card)); }
+.credits-admin-item.asked { outline: 2px solid var(--warn); }
+.credits-admin-name { font-weight: 700; }
+.credits-admin-state { text-align: right; }
+.credits-admin-buttons { grid-column: 1 / -1; justify-content: flex-end; }
+.credits-list-row { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 4px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.credits-list-pay { color: #d97706; font-weight: 800; }
+.credits-emoji-field input { width: 4.5em; text-align: center; }
+.credits-history li { display: grid; grid-template-columns: 5em 1fr auto auto; gap: 8px; align-items: baseline; }
+@media (prefers-color-scheme: dark) {
+  .credits-item-pay, .credits-list-pay { color: #fbbf24; }
+}

@@ -8,7 +8,7 @@ grown-ups' shared lists.
   are. Stop brushing or walk away and it just waits. Once a day, the first
   brush started in the evening (5 PM to midnight) goes on to 0:45 of
   flossing: the camera turns off and a timer runs (top teeth, then bottom)
-  while the song keeps playing; that brush earns its credit once flossing is
+  while the song keeps playing; that brush only counts once flossing is
   done too. Kids Setup → Brushing sets the times and hours (0 seconds turns
   flossing off) and the history marks brushes with 🧵 flossed. A tracking check done
   by a kid where they brush (standing at the sink, or sitting further
@@ -185,7 +185,7 @@ file, WebP textures, simplified meshes, meshopt compression) and keeps the
 originals so it can rebuild them later.
 
 Kind **Build** is for things that snap together (a robot): every piece is
-dragged on, one brush credit per piece. **Exercise partner only** has nothing to
+dragged on, bought a piece at a time with credits. **Exercise partner only** has nothing to
 build: just the exercise model.
 
 **Dress up** is for people. Clothes are dragged on like pieces, but body
@@ -193,9 +193,9 @@ parts are *uncovered*: once the clothes before them are on, the camera
 zooms in on each body part in turn, it shows up under sparkly clouds in its
 exact shape, and the kid rubs the clouds away with a finger (it takes a few
 swipes). Body parts next to each other in the unlock order come with the same
-brush, so for example:
+unlock, so for example:
 
-| Brush | Unlocks |
+| Unlock | Gets |
 |---|---|
 | 1 | Shorts |
 | 2 | Stomach, legs (uncovered) |
@@ -207,7 +207,7 @@ brush, so for example:
 Name a body part with `(Body)` in Blender (`Stomach (Body)`, `Left Leg [body
 part]`) and it's marked as one for you (the tag is left out of its name), or
 tick **Body part** next to it on the character's page. Set the order there
-too: each piece shows which brush unlocks it.
+too: each piece shows which unlock gets it.
 
 ### Kids pick their own character
 
@@ -215,7 +215,7 @@ Every Build and Dress up character is open to every kid. The kid home has a
 **Characters** button showing each one as a picture of how far that kid got
 (finished pieces drawn for real, the rest as the faint outline), marked
 Unlocked (finished), the one they're on now, new pieces waiting, or locked.
-Tapping one shows its page: **Unlock** spends a brush credit on its next
+Tapping one shows its page: **Unlock** spends credits (200 to start) on its next
 piece, and **Build** / **Dress up** opens it whenever pieces are waiting. A
 finished character's page plays its dances. Pieces on every character are
 kept, so a kid can switch and come back. **Set as my character** picks the
@@ -223,23 +223,42 @@ one on the home screen (and whose group the brushing songs come from);
 unlocking a piece of one does that too. Grown-ups can still set a kid's
 character in Settings → Accounts.
 
-### Brush credits and streaks
+### Credits: the daily list
 
-Each finished brush earns a **brush credit** 🪙 (one at least the set hours
-after the last one that earned a credit, so morning and bedtime both count but
-brushing twice in a row doesn't). A credit unlocks the next piece of any
-character or background, on its page or right from the brush result, so
-forgetting to switch characters loses nothing. Credits keep until they're
-spent.
+Kids earn **credits** 🪙 from a **daily list**: brushing in the morning and
+evening, homework, a chore, exercises, reading in bed… Each thing is worth
+some credits and shows when it's meant for ("Before bed"); some are only on
+some days (homework on school days) or for some kids. Credits buy the next
+piece of any character or background (200 to start), on its page or right
+from the brush result. Chores money stays separate.
 
-Brushes in a row (no morning or bedtime brush missed: each within 17 hours
-of the last) make a streak 🔥: 4 in a row starts one, and every 4th brush in a
-row (4th, 8th, 12th…) earns a bonus credit. The kid home and the brush result
-say how many more brushes to a streak or to the next bonus. Kids Setup →
-Brushing sets the number (0 turns streaks off); the grown-ups' overview shows
-each kid's credits and brushes in a row, with **Give a brush credit** for a
-brush the camera didn't count (it counts as a brush); the history shows the
-credits each brush earned.
+- **Brushing ticks itself.** A brush that counts (at least the set hours
+  after the last one that counted, so morning and bedtime both count but
+  brushing twice in a row doesn't) ticks the morning brushing if it's before
+  3 PM, the evening one after.
+- **A chore** checked off in Chores ticks the "chore" thing that day (undoing
+  the check-off unticks it).
+- **Everything else** the kid asks for on their **Credits** screen ("I did
+  it!"), today or yesterday, and a grown-up OKs it (or says not this time) on
+  the grown-ups' Credits screen or from the phone notification's **Approve**
+  button.
+
+Bonuses on top: everything on a day's list done (or marked "not today") +100;
+every 4th brush in a row (each within 17 hours of the last: no morning or
+bedtime brush missed) +100; both brushings 7 days in a row +500. Unticking
+something takes back what it earned, and that day's or week's bonus.
+
+The kid's Credits screen shows their credits, the day's list (back through
+the last 60 days), the streak and week lines, and what they earned and
+spent. The grown-ups' **Credits** screen (on Home) has the asks waiting for an
+OK, each kid's list on any day to tick, mark "not today" or undo (ticking a
+brushing counts as a brush), **Give or take** credits with a note, each kid's
+history, and the list itself: add, change, reorder or take things off (from
+today on; earlier days keep them and what they earned). **Bonuses + prices**
+sets the bonuses, the piece price and the morning/evening hour. The
+grown-ups' overview in Kids Setup shows each kid's credits, today's list and
+brushes in a row, with **Tick a brushing** for a brush the camera didn't
+count.
 
 ### Backgrounds (picture puzzles)
 
@@ -252,7 +271,7 @@ none), gives it a new picture or deletes it. Renaming a group renames it for
 the kids too; deleting a group keeps its backgrounds, in no group. The app cuts it into 9 jigsaw pieces (3 × 3). The shapes come from the
 background's id, so they're the same every time and on every tablet.
 
-Kids unlock its pieces with brush credits on its page, the same as a
+Kids unlock its pieces with credits on its page, the same as a
 character's. The pieces wait next to the frame. Drag one close
 to where it goes and it clicks in. Easy shows the picture faintly in the
 frame. Medium shows only the shapes. Hard hands pieces out turned, and a tap
