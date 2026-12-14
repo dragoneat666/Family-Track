@@ -6,6 +6,7 @@ import { db } from './db.js';
 import { httpError, requireAdult } from './auth.js';
 import { DATA_DIR, TMP_DIR } from './config.js';
 import { processMotion, glbAnimations, niceName, cleanObjectName, characterDir } from './assets.js';
+import { readZip } from './zip.js';
 
 // Avatars: each kid's own character, a VRM model made in VRoid Studio
 // (grown-ups add them in Kids Setup -> Avatars; kids pick one on their Avatar
@@ -15,11 +16,19 @@ import { processMotion, glbAnimations, niceName, cleanObjectName, characterDir }
 // a VRM Animation (.vrma, kept as it is). Kinds: idle (how it stands about),
 // action (now and then, or when tapped) and dance (the Dance button).
 //
-// Files: data/avatars/<id>.vrm and data/avatars/moves/<id>.glb|.vrma. URLs
-// carry ?v=<version> so a replaced file gets a new URL.
+// An avatar can come with a parts set: a zip of its parts folder from the
+// avatar design work (parts.json + pictures, see README), so kids can make
+// it their own: colors (tints on named materials), eye and eyebrow styles
+// (pictures swapped on a material) and a resting face (face shapes held).
+// Each kid's look is kept per avatar.
+//
+// Files: data/avatars/<id>.vrm, data/avatars/parts/<id>/… and
+// data/avatars/moves/<id>.glb|.vrma. URLs carry ?v=<version> so a replaced
+// file gets a new URL.
 
 const DIR = path.join(DATA_DIR, 'avatars');
 const MOVES = path.join(DIR, 'moves');
+const PARTS = path.join(DIR, 'parts');
 const KINDS = ['idle', 'action', 'dance'];
 const avatarFile = (id) => path.join(DIR, `${id}.vrm`);
 const moveFile = (m) => path.join(MOVES, `${m.id}.${m.type === 'vrma' ? 'vrma' : 'glb'}`);
@@ -28,7 +37,8 @@ fs.mkdirSync(TMP_DIR, { recursive: true });
 const upload = multer({
   dest: TMP_DIR,
   limits: { fileSize: 300 * 1024 * 1024, files: 60 },
-  fileFilter: (req, file, cb) => cb(null, (file.fieldname === 'vrm' ? /\.vrm$/i : /\.(glb|fbx|vrma)$/i).test(file.originalname))
+  fileFilter: (req, file, cb) => cb(null, (file.fieldname === 'vrm' ? /\.vrm$/i : file.fieldname === 'parts' ? /\.zip$/i
+    : /\.(glb|fbx|vrma)$/i).test(file.originalname))
 });
 const drop = (files) => { for (const f of [].concat(files || [])) fs.rmSync(f.path, { force: true }); };
 
@@ -61,8 +71,11 @@ const guessKind = (name) => (/idle|breath|standing/i.test(name) ? 'idle'
   : /danc|hip ?hop|samba|salsa|tango|swing|twerk|shuffle|robot|macarena|gangnam|thriller|boogie|groove|disco|boom/i.test(name) ? 'dance' : 'action');
 const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 
-const toAvatar = (a) => ({ id: a.id, name: a.name, version: a.version });
-const toMove = (m) => ({ id: m.id, name: m.name, kind: m.kind, type: m.type, version: m.id });
+// Versions are the time a file was saved (ms): ids are used again after a
+// delete, and a new avatar must never get an old one's cached file.
+const now = () => Date.now();
+const toAvatar = (a) => ({ id: a.id, name: a.name, version: a.version, parts: a.parts ? JSON.parse(a.parts) : null, partsVersion: a.parts_version });
+const toMove = (m) => ({ id: m.id, name: m.name, kind: m.kind, type: m.type, version: m.version || m.id });
 const avatarRow = (id) => {
   const a = db.prepare('SELECT * FROM avatars WHERE id = ?').get(Number(id));
   if (!a) throw httpError(404, 'That avatar is gone');
@@ -92,7 +105,135 @@ function chosenFor(kidId, list = allAvatars()) {
 
 function listing(kidId) {
   const avatars = allAvatars();
-  return { avatars: avatars.map(toAvatar), moves: allMoves().map(toMove), chosen: chosenFor(kidId, avatars) };
+  const looks = {};
+  if (kidId != null) {
+    for (const r of db.prepare('SELECT avatar_id, look FROM avatar_looks WHERE profile_id = ?').all(kidId)) looks[r.avatar_id] = JSON.parse(r.look);
+  }
+  return { avatars: avatars.map(toAvatar), moves: allMoves().map(toMove), chosen: chosenFor(kidId, avatars), looks };
+}
+
+// ---------- parts sets ----------
+
+const HEX = /^#[0-9a-f]{6}$/i;
+const ID = /^[a-z0-9][a-z0-9_-]{0,39}$/i;
+const PICTURE = /\.(png|jpe?g|webp)$/i;
+
+// parts.json checked and cut down to what the app uses. files: the paths in
+// the zip (relative to parts.json). Throws a 400 saying what's wrong.
+function cleanParts(raw, files) {
+  const bad = (what) => httpError(400, `parts.json: ${what}`);
+  if (raw?.format !== 'family-track-avatar-parts') throw bad('not a Family Track parts set (format)');
+  const label = (v, fallback) => text(v, 40) || fallback;
+  const pic = (p, where) => {
+    if (p == null) return undefined;
+    const clean = String(p).replace(/\\/g, '/').replace(/^\.\//, '');
+    if (!PICTURE.test(clean) || clean.split('/').includes('..') || !files.has(clean)) throw bad(`${where}: picture ${p} isn’t in the zip`);
+    return clean;
+  };
+  const seen = new Set();
+  const uniqueId = (id, where) => {
+    if (!ID.test(String(id || ''))) throw bad(`${where}: needs an id (letters, numbers, - or _)`);
+    if (seen.has(`${where}:${id}`)) throw bad(`${where}: ${id} is there twice`);
+    seen.add(`${where}:${id}`);
+    return String(id);
+  };
+  const colors = (Array.isArray(raw.colors) ? raw.colors : []).slice(0, 20).map((c) => {
+    const id = uniqueId(c.id, 'colors');
+    const swatches = (Array.isArray(c.swatches) ? c.swatches : []).filter((x) => HEX.test(x)).map((x) => x.toLowerCase()).slice(0, 30);
+    const materials = (Array.isArray(c.materials) ? c.materials : []).map((m) => text(m, 100)).filter(Boolean).slice(0, 20);
+    if (!materials.length) throw bad(`color ${id} lists no materials`);
+    const def = HEX.test(c.default || '') ? c.default.toLowerCase() : swatches[0] || '#ffffff';
+    return { id, label: label(c.label, id), materials, default: def, swatches: swatches.length ? swatches : [def] };
+  });
+  const slots = (Array.isArray(raw.slots) ? raw.slots : []).slice(0, 20).map((s) => {
+    const id = uniqueId(s.id, 'slots');
+    if (!['texture', 'restingFace'].includes(s.kind)) throw bad(`slot ${id}: kind must be texture or restingFace`);
+    const material = s.kind === 'texture' ? text(s.material, 100) : undefined;
+    if (s.kind === 'texture' && !material) throw bad(`slot ${id} names no material`);
+    const options = (Array.isArray(s.options) ? s.options : []).slice(0, 60).map((o) => {
+      const oid = uniqueId(o.id, `slot ${id}`);
+      const opt = { id: oid, label: label(o.label, oid), thumb: pic(o.thumb, `${id}/${oid} thumb`) };
+      if (s.kind === 'texture') {
+        opt.texture = pic(o.texture, `${id}/${oid}`);
+        if (!opt.texture) throw bad(`${id}/${oid} has no texture`);
+      } else {
+        opt.restingFace = {};
+        for (const [n, w] of Object.entries(o.restingFace || {}).slice(0, 20)) {
+          if (/^[\w.-]{1,64}$/.test(n) && Number.isFinite(Number(w))) opt.restingFace[n] = Math.min(1, Math.max(0, Number(w)));
+        }
+      }
+      return opt;
+    });
+    if (!options.length) throw bad(`slot ${id} has no options`);
+    const def = options.some((o) => o.id === s.default) ? s.default : options[0].id;
+    // preview: the color that goes with this slot (eye style + eye color).
+    const preview = ID.test(String(s.preview || '')) ? String(s.preview) : undefined;
+    return { id, label: label(s.label, id), kind: s.kind, ...(material ? { material } : {}), ...(preview ? { preview } : {}), default: def, options };
+  });
+  if (!colors.length && !slots.length) throw bad('no colors or slots');
+  return { base: { id: text(raw.base?.id, 40) || null, label: text(raw.base?.label, 40) || null }, colors, slots };
+}
+
+// Material names the parts set uses that the avatar's file doesn't have.
+function missingMaterials(avatarId, parts) {
+  const have = new Set((glbJson(avatarFile(avatarId))?.materials || []).map((m) => m.name));
+  const want = [...parts.colors.flatMap((c) => c.materials), ...parts.slots.filter((s) => s.material).map((s) => s.material)];
+  return [...new Set(want.filter((m) => !have.has(m)))];
+}
+
+// Unpacks a parts zip for an avatar: parts.json may sit at the top or in
+// one folder. Replaces any parts set it had. Returns warnings.
+function saveParts(avatarId, zipFile) {
+  let entries;
+  try {
+    entries = readZip(zipFile);
+  } catch (e) {
+    throw httpError(400, e.message);
+  }
+  const json = entries.filter((e) => /(^|\/)parts\.json$/i.test(e.name)).sort((a, b) => a.name.length - b.name.length)[0];
+  if (!json) throw httpError(400, 'No parts.json in the zip');
+  const root = json.name.slice(0, json.name.length - 'parts.json'.length);
+  const files = new Map();
+  for (const e of entries) {
+    if (!e.name.startsWith(root) || e.name === json.name) continue;
+    const rel = e.name.slice(root.length);
+    if (PICTURE.test(rel) && !rel.split('/').includes('..') && !rel.startsWith('/') && !/(^|\/)(__MACOSX|\.)/.test(rel)) files.set(rel, e.data);
+  }
+  let raw;
+  try {
+    raw = JSON.parse(json.data.toString('utf8').replace(/^\uFEFF/, ''));
+  } catch {
+    throw httpError(400, 'parts.json isn’t valid JSON');
+  }
+  const parts = cleanParts(raw, new Set(files.keys()));
+  const used = new Set(parts.slots.flatMap((s) => s.options.flatMap((o) => [o.thumb, o.texture])).filter(Boolean));
+  const dir = path.join(PARTS, String(avatarId));
+  const tmp = `${dir}.new-${Date.now()}`;
+  for (const rel of used) {
+    fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true });
+    fs.writeFileSync(path.join(tmp, rel), files.get(rel));
+  }
+  fs.mkdirSync(tmp, { recursive: true });
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.renameSync(tmp, dir);
+  db.prepare('UPDATE avatars SET parts = ?, parts_version = MAX(parts_version + 1, ?) WHERE id = ?').run(JSON.stringify(parts), now(), avatarId);
+  const missing = missingMaterials(avatarId, parts);
+  return missing.length ? [`This avatar has no material named ${missing.join(', ')}: those choices won’t change anything.`] : [];
+}
+
+// A kid's look checked against the parts set: only real colors and choices.
+function cleanLook(parts, look) {
+  const colors = {};
+  const slots = {};
+  for (const c of parts?.colors || []) {
+    const v = look?.colors?.[c.id];
+    if (HEX.test(v || '')) colors[c.id] = v.toLowerCase();
+  }
+  for (const s of parts?.slots || []) {
+    const v = look?.slots?.[s.id];
+    if (s.options.some((o) => o.id === v)) slots[s.id] = v;
+  }
+  return { colors, slots };
 }
 
 function sendFile(res, file, type) {
@@ -115,6 +256,27 @@ avatarsRouter.get('/moves/:id/file', (req, res) => {
   sendFile(res, moveFile(m), 'model/gltf-binary');
 });
 avatarsRouter.get('/:id/file.vrm', (req, res) => sendFile(res, avatarFile(avatarRow(req.params.id).id), 'model/gltf-binary'));
+avatarsRouter.get('/:id/parts/*file', (req, res) => {
+  const a = avatarRow(req.params.id);
+  const rel = [].concat(req.params.file).join('/');
+  if (!PICTURE.test(rel) || rel.split('/').some((x) => x === '..' || !x)) throw httpError(404, 'File not found');
+  const file = path.join(PARTS, String(a.id), rel);
+  res.set('Cache-Control', 'private, max-age=31536000, immutable');
+  if (!fs.existsSync(file)) throw httpError(404, 'File not found');
+  res.sendFile(file);
+});
+
+// A kid's look for an avatar: { avatarId, look: { colors, slots } }.
+avatarsRouter.put('/kid/:kid/look', (req, res) => {
+  const kid = kidRow(req.params.kid);
+  if (!req.account.is_parent && req.account.id !== kid.id) throw httpError(403, "That's someone else's");
+  const a = avatarRow(req.body?.avatarId);
+  if (!a.parts) throw httpError(400, 'This avatar has no parts to choose from');
+  const look = cleanLook(JSON.parse(a.parts), req.body?.look);
+  db.prepare(`INSERT INTO avatar_looks (profile_id, avatar_id, look) VALUES (?, ?, ?)
+    ON CONFLICT (profile_id, avatar_id) DO UPDATE SET look = excluded.look`).run(kid.id, a.id, JSON.stringify(look));
+  res.json(listing(kid.id));
+});
 
 // A kid picks their avatar (or a grown-up for them).
 avatarsRouter.put('/kid/:kid', (req, res) => {
@@ -141,21 +303,21 @@ avatarsRouter.post('/moves', requireAdult, upload.array('moves', 60), async (req
   const files = req.files || [];
   if (!files.length) throw httpError(400, 'No .fbx, .glb or .vrma files received');
   fs.mkdirSync(MOVES, { recursive: true });
-  const add = db.prepare('INSERT INTO avatar_moves (name, kind, type, sort) VALUES (?, ?, ?, (SELECT COALESCE(MAX(sort), 0) + 1 FROM avatar_moves))');
+  const add = db.prepare('INSERT INTO avatar_moves (name, kind, type, version, sort) VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(sort), 0) + 1 FROM avatar_moves))');
   const failed = [];
   try {
     for (const f of files) {
       if (/\.vrma$/i.test(f.originalname)) {
         if (!glbJson(f.path)?.extensions?.VRMC_vrm_animation) { failed.push(`${f.originalname}: not a VRM Animation`); continue; }
         const name = niceName(f.originalname);
-        const id = Number(add.run(name, guessKind(name), 'vrma').lastInsertRowid);
+        const id = Number(add.run(name, guessKind(name), 'vrma', now()).lastInsertRowid);
         fs.copyFileSync(f.path, moveFile({ id, type: 'vrma' }));
         continue;
       }
       const names = /\.glb$/i.test(f.originalname) ? glbAnimations(f.path) : [];
       const list = names.length > 1 ? names.map((n, i) => ({ name: cleanObjectName(n, `Move ${i + 1}`), which: i })) : [{ name: niceName(f.originalname), which: 0 }];
       for (const { name, which } of list) {
-        const id = Number(add.run(name, guessKind(name), 'rig').lastInsertRowid);
+        const id = Number(add.run(name, guessKind(name), 'rig', now()).lastInsertRowid);
         try {
           await processMotion(f.path, moveFile({ id, type: 'rig' }), which);
         } catch (e) {
@@ -177,8 +339,8 @@ avatarsRouter.post('/moves/from-dance', requireAdult, (req, res) => {
   const from = path.join(characterDir(d.character_id), 'dances', `${d.id}.glb`);
   if (!fs.existsSync(from)) throw httpError(404, 'That dance has no file');
   fs.mkdirSync(MOVES, { recursive: true });
-  const id = Number(db.prepare("INSERT INTO avatar_moves (name, kind, type, sort) VALUES (?, 'dance', 'rig', (SELECT COALESCE(MAX(sort), 0) + 1 FROM avatar_moves))")
-    .run(d.name).lastInsertRowid);
+  const id = Number(db.prepare("INSERT INTO avatar_moves (name, kind, type, version, sort) VALUES (?, 'dance', 'rig', ?, (SELECT COALESCE(MAX(sort), 0) + 1 FROM avatar_moves))")
+    .run(d.name, now()).lastInsertRowid);
   fs.copyFileSync(from, moveFile({ id, type: 'rig' }));
   res.status(201).json(listing(null));
 });
@@ -200,20 +362,51 @@ avatarsRouter.delete('/moves/:id', requireAdult, (req, res) => {
   res.json(listing(null));
 });
 
-// Add an avatar: file 'vrm', optional name (else the VRM's own, else the file's).
-avatarsRouter.post('/', requireAdult, upload.single('vrm'), (req, res) => {
-  const f = req.file;
-  if (!f) throw httpError(400, 'No .vrm file received');
+// Add an avatar: file 'vrm', optional 'parts' (a zip of its parts set),
+// optional name (else the VRM's own, else the file's).
+avatarsRouter.post('/', requireAdult, upload.fields([{ name: 'vrm', maxCount: 1 }, { name: 'parts', maxCount: 1 }]), (req, res) => {
+  const f = req.files?.vrm?.[0];
+  const z = req.files?.parts?.[0];
+  let warnings = [];
   try {
+    if (!f) throw httpError(400, 'No .vrm file received');
     const own = vrmName(f.path);
     const name = text(req.body?.name, 40) || own || niceName(f.originalname);
     fs.mkdirSync(DIR, { recursive: true });
-    const id = Number(db.prepare('INSERT INTO avatars (name, sort) VALUES (?, (SELECT COALESCE(MAX(sort), 0) + 1 FROM avatars))').run(name.slice(0, 40)).lastInsertRowid);
+    const id = Number(db.prepare('INSERT INTO avatars (name, version, sort) VALUES (?, ?, (SELECT COALESCE(MAX(sort), 0) + 1 FROM avatars))').run(name.slice(0, 40), now()).lastInsertRowid);
     fs.copyFileSync(f.path, avatarFile(id));
+    if (z) {
+      try {
+        warnings = saveParts(id, z.path);
+      } catch (e) {
+        warnings = [`The avatar was added, but not its parts: ${e.message}`];
+      }
+    }
   } finally {
     drop(f);
+    drop(z);
   }
-  res.status(201).json(listing(null));
+  res.status(201).json({ ...listing(null), warnings });
+});
+
+// A parts set for an avatar (new or replacing its old one): file 'parts' (.zip).
+avatarsRouter.post('/:id/parts', requireAdult, upload.single('parts'), (req, res) => {
+  const z = req.file;
+  let warnings;
+  try {
+    if (!z) throw httpError(400, 'No .zip file received');
+    warnings = saveParts(avatarRow(req.params.id).id, z.path);
+  } finally {
+    drop(z);
+  }
+  res.json({ ...listing(null), warnings });
+});
+
+avatarsRouter.delete('/:id/parts', requireAdult, (req, res) => {
+  const a = avatarRow(req.params.id);
+  db.prepare('UPDATE avatars SET parts = NULL, parts_version = MAX(parts_version + 1, ?) WHERE id = ?').run(now(), a.id);
+  fs.rmSync(path.join(PARTS, String(a.id)), { recursive: true, force: true });
+  res.json(listing(null));
 });
 
 // A new file for an avatar (made again in VRoid): kids keep it.
@@ -224,11 +417,13 @@ avatarsRouter.post('/:id/file', requireAdult, upload.single('vrm'), (req, res) =
     const a = avatarRow(req.params.id);
     vrmName(f.path);
     fs.copyFileSync(f.path, avatarFile(a.id));
-    db.prepare('UPDATE avatars SET version = version + 1 WHERE id = ?').run(a.id);
+    db.prepare('UPDATE avatars SET version = MAX(version + 1, ?) WHERE id = ?').run(now(), a.id);
   } finally {
     drop(f);
   }
-  res.json(listing(null));
+  const a = avatarRow(req.params.id);
+  const missing = a.parts ? missingMaterials(a.id, JSON.parse(a.parts)) : [];
+  res.json({ ...listing(null), warnings: missing.length ? [`The new file has no material named ${missing.join(', ')}: those choices won’t change anything.`] : [] });
 });
 
 avatarsRouter.put('/:id', requireAdult, (req, res) => {
@@ -242,6 +437,7 @@ avatarsRouter.delete('/:id', requireAdult, (req, res) => {
   if (a) {
     db.prepare('DELETE FROM avatars WHERE id = ?').run(a.id);
     fs.rmSync(avatarFile(a.id), { force: true });
+    fs.rmSync(path.join(PARTS, String(a.id)), { recursive: true, force: true });
   }
   res.json(listing(null));
 });

@@ -4,6 +4,7 @@ import { Sheet } from '../lists/ui.jsx';
 import BackgroundPicker from '../scenes/BackgroundPicker.jsx';
 import { scenePicture } from '../scenes/picture.js';
 import AvatarStage, { builtInActions } from './AvatarStage.jsx';
+import AvatarCreator from './AvatarCreator.jsx';
 
 // A kid's avatar: standing about in front of their background, doing
 // things now and then. Tap it (or a button) and it does something; swipe
@@ -14,6 +15,7 @@ export default function KidAvatar({ profile, onExit }) {
   const [background, setBackground] = useState(undefined);
   const [backdrop, setBackdrop] = useState(null);
   const [picking, setPicking] = useState(null); // 'avatar' | 'background'
+  const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
   const sceneRef = useRef(null);
 
@@ -40,12 +42,25 @@ export default function KidAvatar({ profile, onExit }) {
 
   const avatar = data?.avatars.find((a) => a.id === data.chosen);
   const extra = (data?.moves || []).filter((m) => m.kind !== 'idle');
+  const look = avatar ? data.looks?.[avatar.id] : null;
+
+  async function saveLook(next) {
+    setData(await api.put(`/api/avatars/kid/${profile.id}/look`, { avatarId: avatar.id, look: next }));
+    setCreating(false);
+  }
+
+  if (creating && avatar?.parts) {
+    return <AvatarCreator avatar={avatar} look={look} backdrop={backdrop} onSave={saveLook} onClose={() => setCreating(false)} />;
+  }
 
   return (
     <div className="build-screen avatar-screen" style={{ '--c': profile.color }}>
       <header className="build-header">
         <button data-back className="btn" onClick={onExit}>← Back</button>
         <div className="build-title grow">{avatar ? avatar.name : 'My avatar'}</div>
+        {avatar?.parts && (
+          <button className="btn primary" title="Make it mine" onClick={() => setCreating(true)}>✏️<span className="btn-words"> Make it mine</span></button>
+        )}
         {data?.avatars.length > 1 && (
           <button className="btn" title="Change avatar" onClick={() => setPicking('avatar')}>🔁<span className="btn-words"> Change</span></button>
         )}
@@ -55,7 +70,7 @@ export default function KidAvatar({ profile, onExit }) {
       {!data && !error && <div className="stage-msg"><div className="spinner" />Loading…</div>}
       {data && !avatar && <div className="stage-msg">No avatars yet. Ask a grown-up to add one!</div>}
       {avatar && background !== undefined && (
-        <AvatarStage avatar={avatar} moves={data.moves} backdrop={backdrop} sceneRef={sceneRef} />
+        <AvatarStage avatar={avatar} moves={data.moves} look={look} backdrop={backdrop} sceneRef={sceneRef} />
       )}
       {avatar && (
         <footer className="avatar-moves">

@@ -23,6 +23,10 @@ export default function AvatarsTab({ onAuthLost }) {
   const movesRef = useRef(null);
   const replaceRef = useRef(null);
   const replaceId = useRef(null);
+  const zipRef = useRef(null);
+  const partsRef = useRef(null);
+  const partsId = useRef(null);
+  const [warnings, setWarnings] = useState([]);
 
   async function load() {
     const [d, profiles] = await Promise.all([call(() => api.get('/api/avatars')), call(() => api.get('/api/parent/profiles'))]);
@@ -39,6 +43,7 @@ export default function AvatarsTab({ onAuthLost }) {
     const r = await call(() => api.upload(method, path, form, setProgress));
     setProgress(null);
     if (r?.failed?.length) setError(`Some files didn’t work: ${r.failed.join('; ')}`);
+    setWarnings(r?.warnings || []);
     if (r) await load();
     return r;
   }
@@ -50,10 +55,27 @@ export default function AvatarsTab({ onAuthLost }) {
     const form = new FormData();
     form.append('name', nameRef.current.value);
     form.append('vrm', file);
+    const zip = zipRef.current?.files?.[0];
+    if (zip) form.append('parts', zip);
     if (await upload('/api/avatars', form)) {
       nameRef.current.value = '';
       vrmRef.current.value = '';
+      if (zipRef.current) zipRef.current.value = '';
     }
+  }
+
+  async function addParts(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !partsId.current) return;
+    const form = new FormData();
+    form.append('parts', file);
+    await upload(`/api/avatars/${partsId.current}/parts`, form);
+  }
+
+  async function removeParts(a) {
+    if (!window.confirm(`Take the parts set off ${a.name}? Kids' choices for it are kept in case you add one again.`)) return;
+    if (await call(() => api.del(`/api/avatars/${a.id}/parts`))) load();
   }
 
   async function replaceFile(e) {
@@ -129,7 +151,8 @@ export default function AvatarsTab({ onAuthLost }) {
       )}
       <p className="muted">Each kid’s own character, standing about and doing things like in a video game, in front of their background.
         Make one in VRoid Studio (free, for Windows and Mac), then use <b>Export → Export as VRM</b> and add the .vrm file here.
-        Kids get an Avatar button on their home screen once there’s at least one.</p>
+        Kids get an Avatar button on their home screen once there’s at least one.
+        Add the avatar’s parts set too (a zip of its parts folder, with parts.json) and kids can change its colors, eyes, eyebrows and mouth with <b>Make it mine</b>.</p>
 
       {preview && (
         <section className="card stack">
@@ -154,19 +177,27 @@ export default function AvatarsTab({ onAuthLost }) {
           <div key={a.id} className="row wrap avatar-row">
             {renameForm('avatar', a) || (
               <>
-                <b className="grow">{a.name}{preview?.id === a.id && <span className="muted small"> · showing</span>}</b>
+                <span className="grow">
+                  <b>{a.name}</b>{preview?.id === a.id && <span className="muted small"> · showing</span>}
+                  <br /><span className="muted small">{partsLine(a.parts)}</span>
+                </span>
                 {preview?.id !== a.id && <button className="btn small" onClick={() => setPreviewId(a.id)}>👀 Show</button>}
                 <button className="btn small" onClick={() => setRenaming({ what: 'avatar', id: a.id, name: a.name })}>Rename</button>
                 <button className="btn small" onClick={() => { replaceId.current = a.id; replaceRef.current.click(); }}>New file</button>
+                <button className="btn small" onClick={() => { partsId.current = a.id; partsRef.current.click(); }}>{a.parts ? 'New parts' : 'Add parts'}</button>
+                {a.parts && <button className="btn small" onClick={() => removeParts(a)}>No parts</button>}
                 <button className="btn small danger" onClick={() => remove('avatar', a)}>Delete</button>
               </>
             )}
           </div>
         ))}
         <input ref={replaceRef} type="file" accept=".vrm" hidden onChange={replaceFile} />
+        <input ref={partsRef} type="file" accept=".zip" hidden onChange={addParts} />
+        {warnings.map((w) => <p key={w} className="warning">⚠️ {w}</p>)}
         <form className="row wrap" onSubmit={addAvatar}>
           <input ref={nameRef} placeholder="Name (or the one in the file)" maxLength={40} />
-          <input ref={vrmRef} type="file" accept=".vrm" />
+          <label className="small">Avatar (.vrm) <input ref={vrmRef} type="file" accept=".vrm" /></label>
+          <label className="small">Parts (.zip, if it has them) <input ref={zipRef} type="file" accept=".zip" /></label>
           <button className="btn primary" disabled={progress != null}>＋ Add avatar</button>
         </form>
       </section>
@@ -224,4 +255,12 @@ export default function AvatarsTab({ onAuthLost }) {
       </section>
     </div>
   );
+}
+
+// "Parts: Eyes (4), Eyebrows (3), Mouth (6); colors: Skin, Hair, …"
+function partsLine(parts) {
+  if (!parts) return 'No parts set: kids can’t change how it looks';
+  const slots = parts.slots.map((s) => `${s.label} (${s.options.length})`);
+  const colors = parts.colors.map((c) => c.label);
+  return `Kids can change: ${[...slots, ...colors].join(', ')}`;
 }

@@ -316,6 +316,34 @@ breathing and swaying), **Now and then** (done at random and when tapped)
 or **Dance**; the last two also get a button on the kid's screen. The files
 are kept with the 3D files (not in the nightly database backup).
 
+#### Make it mine (parts sets)
+
+An avatar can come with a **parts set** so kids can change how it looks:
+colors (skin, hair, eyes, eyebrows), eye and eyebrow styles, and a resting
+face (smile, grin, …). Kids tap **✏️ Make it mine** on their Avatar screen:
+a tab per part, with pictures to pick from and color swatches; the avatar
+wears each choice straight away (close up on its face for the face parts),
+and **Save** keeps it. Each kid's look is kept per avatar.
+
+A parts set is a zip of a folder holding `parts.json` and its pictures
+(made in the avatar design work for each base avatar). Add it with the
+avatar (**Parts (.zip)** next to the .vrm) or later with **Add parts** /
+**New parts**; **No parts** takes it off (kids' choices are kept). The app
+checks it and says if a material it names isn't in the avatar. In
+`parts.json` (format `family-track-avatar-parts`):
+
+- `colors`: `{ id, label, materials: [names], default, swatches: [hex] }`.
+  A color is a tint multiplied into those materials' color and shade color;
+  `#ffffff` leaves the file's own color, and tints only darken.
+- `slots` with `kind: "texture"`: `{ id, label, material, default, preview,
+  options: [{ id, label, texture, thumb }] }`, another picture on that
+  material (and its outline). `preview` names a color shown on the same tab.
+- `slots` with `kind: "restingFace"`: options with `restingFace: { morph
+  name: weight }`, face shapes held all the time and faded out while the
+  avatar blinks, smiles or talks.
+
+Paths are relative to `parts.json`; pictures are PNG, JPEG or WebP.
+
 ### Songs to brush to
 
 Kids Setup → **Songs** has music for brushing, in the same groups as

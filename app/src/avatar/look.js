@@ -1,0 +1,157 @@
+import * as THREE from 'three';
+
+// A kid's own look on top of a base avatar, from the base's parts set
+// (parts.json, uploaded with the avatar in Kids Setup -> Avatars):
+// - colors: a tint multiplied into named materials' color and shade color
+//   (#ffffff = as the file has it; tints only darken);
+// - texture slots: another picture on one material (eye and eyebrow styles);
+// - resting face slots: face shapes (morph targets) held all the time, like
+//   a smile, faded out while the avatar talks, blinks or looks happy.
+// A look is { colors: { skin: '#93644a', … }, slots: { iris: 'heart', … } };
+// anything missing is the parts set's default.
+
+const outlineless = (name) => name.replace(/ \(Outline\)$/, '');
+const HEX = /^#[0-9a-f]{6}$/i;
+
+// The look with every color and slot filled in from the defaults.
+export function fullLook(parts, look) {
+  const colors = {};
+  const slots = {};
+  for (const c of parts?.colors || []) {
+    const v = look?.colors?.[c.id];
+    colors[c.id] = HEX.test(v || '') ? v.toLowerCase() : c.default;
+  }
+  for (const s of parts?.slots || []) {
+    const v = look?.slots?.[s.id];
+    slots[s.id] = s.options.some((o) => o.id === v) ? v : s.default;
+  }
+  return { colors, slots };
+}
+
+export class AvatarLook {
+  // fileUrl(path) -> URL of a file in the parts set; headers for fetching it.
+  constructor(vrm, parts, fileUrl, headers) {
+    this.vrm = vrm;
+    this.parts = parts;
+    this.fileUrl = fileUrl;
+    this.headers = headers || {};
+    this.bitmaps = new Map(); // url -> Promise<ImageBitmap>
+    this.orig = new Map(); // material -> { color, shade, map, shadeMap }
+    this.faces = []; // meshes with the face shapes
+    this.resting = {}; // morph name -> weight
+    this.touched = new Set();
+    vrm.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      for (const m of [].concat(o.material)) {
+        if (!this.orig.has(m)) {
+          this.orig.set(m, { color: m.color?.clone(), shade: m.shadeColorFactor?.clone(), map: m.map, shadeMap: m.shadeMultiplyTexture });
+        }
+      }
+      if (o.morphTargetDictionary && Object.keys(o.morphTargetDictionary).some((n) => n.startsWith('Fcl_'))) this.faces.push(o);
+    });
+    this.applied = { colors: {}, slots: {} };
+  }
+
+  // Another parts set (re-uploaded): everything is put on again.
+  setParts(parts, fileUrl) {
+    this.parts = parts;
+    this.fileUrl = fileUrl;
+    this.applied = { colors: {}, slots: {} };
+  }
+
+  materials(names) {
+    return [...this.orig.keys()].filter((m) => names.includes(outlineless(m.name || '')));
+  }
+
+  tint(names, hex) {
+    const t = new THREE.Color(hex);
+    for (const m of this.materials(names)) {
+      if (m.isOutline) continue;
+      const o = this.orig.get(m);
+      if (o.color && m.color) m.color.copy(o.color).multiply(t);
+      if (o.shade && m.shadeColorFactor) m.shadeColorFactor.copy(o.shade).multiply(t);
+    }
+  }
+
+  bitmap(path) {
+    const url = this.fileUrl(path);
+    if (!this.bitmaps.has(url)) {
+      this.bitmaps.set(url, fetch(url, { headers: this.headers })
+        .then((r) => { if (!r.ok) throw new Error(`Picture ${path}: ${r.status}`); return r.blob(); })
+        .then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })));
+    }
+    return this.bitmaps.get(url);
+  }
+
+  // A material's picture swapped (on it and its outline copy); null = the file's own.
+  async picture(name, path) {
+    const bitmap = path ? await this.bitmap(path) : null;
+    for (const m of this.materials([name])) {
+      const o = this.orig.get(m);
+      if (!o.map) continue;
+      if (m.map && m.map !== o.map) m.map.dispose();
+      let tex = o.map;
+      if (bitmap) {
+        tex = o.map.clone();
+        tex.image = bitmap;
+        tex.needsUpdate = true;
+      }
+      m.map = tex;
+      if (o.shadeMap === o.map) m.shadeMultiplyTexture = tex;
+    }
+  }
+
+  // Puts a look on (only what changed since the last one).
+  async apply(look) {
+    const { colors, slots } = fullLook(this.parts, look);
+    for (const c of this.parts.colors || []) {
+      if (this.applied.colors[c.id] !== colors[c.id]) this.tint(c.materials, colors[c.id]);
+    }
+    const resting = {};
+    const pictures = [];
+    for (const s of this.parts.slots || []) {
+      const opt = s.options.find((o) => o.id === slots[s.id]);
+      if (s.kind === 'texture' && this.applied.slots[s.id] !== slots[s.id]) {
+        pictures.push(this.picture(s.material, opt?.texture || null));
+      } else if (s.kind === 'restingFace') {
+        Object.assign(resting, opt?.restingFace || {});
+      }
+    }
+    this.resting = resting;
+    for (const n of Object.keys(resting)) this.touched.add(n);
+    this.applied = { colors, slots };
+    await Promise.all(pictures);
+  }
+
+  // Each frame, around vrm.update(): three-vrm sets face shapes used by
+  // expressions back each update, and leaves the others, so clear what we
+  // set, let it update, then add the resting face on top.
+  beforeUpdate() {
+    for (const m of this.faces) {
+      for (const n of this.touched) {
+        const i = m.morphTargetDictionary[n];
+        if (i != null) m.morphTargetInfluences[i] = 0;
+      }
+    }
+  }
+
+  afterUpdate() {
+    const em = this.vrm.expressionManager;
+    const g = (k) => em?.getValue(k) || 0;
+    const mouthBusy = Math.min(1, g('aa') + g('ih') + g('ou') + g('ee') + g('oh') + g('happy'));
+    const eyesBusy = Math.min(1, g('blink') + g('happy'));
+    for (const m of this.faces) {
+      for (const [n, w] of Object.entries(this.resting)) {
+        const i = m.morphTargetDictionary[n];
+        if (i == null) continue;
+        const k = /MTH|HA_/.test(n) ? w * (1 - mouthBusy) : /EYE/.test(n) ? w * (1 - eyesBusy) : w;
+        m.morphTargetInfluences[i] = Math.min(1, m.morphTargetInfluences[i] + k);
+      }
+    }
+  }
+
+  dispose() {
+    for (const [m, o] of this.orig) if (m.map && m.map !== o.map) m.map.dispose();
+    for (const p of this.bitmaps.values()) p.then((b) => b.close?.()).catch(() => {});
+  }
+}

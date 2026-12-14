@@ -6,6 +6,7 @@ import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { VRMAnimationLoaderPlugin, createVRMAnimationClip } from '@pixiv/three-vrm-animation';
 import { ACTIONS, idlePose, newPose } from './poses.js';
 import { retargetClip } from './retarget.js';
+import { AvatarLook } from './look.js';
 
 // A kid's avatar (a VRM model from VRoid Studio) standing about like a
 // video game character: breathing, shifting its weight, blinking, looking
@@ -129,6 +130,16 @@ export class AvatarScene {
     this.resize();
   }
 
+  // The kid's look from the avatar's parts set (see look.js). Call again
+  // with a new look to change it straight away.
+  async setLook(parts, look, fileUrl, headers) {
+    if (!this.vrm || !parts) return;
+    // One per loaded avatar: it remembers the materials as the file had them.
+    if (!this.appearance) this.appearance = new AvatarLook(this.vrm, parts, fileUrl, headers);
+    else if (JSON.stringify(this.appearance.parts) !== JSON.stringify(parts)) this.appearance.setParts(parts, fileUrl);
+    await this.appearance.apply(look);
+  }
+
   // The moves added in Kids Setup: [{ id, name, kind, url }]. Idle moves
   // load straight away; the others when first used.
   setMoves(moves, headers) {
@@ -222,12 +233,28 @@ export class AvatarScene {
     this.playRandom();
   }
 
+  // 'face': the camera close on its face (choosing eyes or a mouth); 'body': all of it.
+  setFocus(focus) {
+    this.focus = focus;
+    this.resize();
+  }
+
   resize() {
     const w = this.container.clientWidth || 1;
     const h = this.container.clientHeight || 1;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
-    if (this.height) {
+    const head = this.focus === 'face' && this.bones?.get('head');
+    if (head && this.height) {
+      const y = head.getWorldPosition(new THREE.Vector3()).y + this.height * 0.04;
+      const tanHalf = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+      const visH = this.height * 0.34;
+      const dist = Math.max(visH / (2 * tanHalf), (this.height * 0.26) / (2 * tanHalf * this.camera.aspect));
+      this.camera.position.set(0, y, dist);
+      this.camera.lookAt(0, y, 0);
+      this.camera.near = dist / 50;
+      this.camera.far = dist * 10;
+    } else if (this.height) {
       // Room above and around it for jumping and stretching.
       const tanHalf = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
       const visH = this.height * 1.32;
@@ -315,12 +342,17 @@ export class AvatarScene {
         this.blink.next = Math.random() < 0.15 ? t + 0.35 : t + between(2, 6); // now and then a double blink
       }
       const b = t - this.blink.at;
-      em.setValue('blink', b >= 0 && b < 0.16 ? Math.sin((b / 0.16) * Math.PI) : 0);
       this.smile = (this.smile || 0) + (happy * 0.8 - (this.smile || 0)) * Math.min(1, dt * 6);
       em.setValue('happy', this.smile);
+      // VRoid's happy face already closes the eyes: blinking on top of it
+      // would push the eyelids too far.
+      const blink = b >= 0 && b < 0.16 ? Math.sin((b / 0.16) * Math.PI) : 0;
+      em.setValue('blink', blink * (1 - this.smile));
     }
 
+    this.appearance?.beforeUpdate();
     vrm.update(dt);
+    this.appearance?.afterUpdate();
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -332,6 +364,7 @@ export class AvatarScene {
     for (const [ev, h] of [['pointerdown', 'down'], ['pointermove', 'move'], ['pointerup', 'up'], ['pointercancel', 'up']]) {
       el.removeEventListener(ev, this.handlers[h]);
     }
+    this.appearance?.dispose();
     if (this.vrm) VRMUtils.deepDispose(this.vrm.scene);
     this.scene.environment?.dispose();
     this.renderer.dispose();

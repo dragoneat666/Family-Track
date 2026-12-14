@@ -717,7 +717,19 @@ const MIGRATIONS = [
     sort INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
-  ALTER TABLE profiles ADD COLUMN avatar_id INTEGER REFERENCES avatars(id) ON DELETE SET NULL;`
+  ALTER TABLE profiles ADD COLUMN avatar_id INTEGER REFERENCES avatars(id) ON DELETE SET NULL;`,
+  // An avatar's parts set (the kids' choices of colors, eye and eyebrow
+  // styles and resting faces, from parts.json), and each kid's look for
+  // each avatar ({ colors, slots }).
+  `ALTER TABLE avatars ADD COLUMN parts TEXT;
+  ALTER TABLE avatars ADD COLUMN parts_version INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE avatar_moves ADD COLUMN version INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE avatar_looks (
+    profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    avatar_id INTEGER NOT NULL REFERENCES avatars(id) ON DELETE CASCADE,
+    look TEXT NOT NULL,
+    PRIMARY KEY (profile_id, avatar_id)
+  );`
 ];
 
 const current = db.prepare('PRAGMA user_version').get().user_version;
