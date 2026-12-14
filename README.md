@@ -289,6 +289,33 @@ no permission to give. Tall pictures fill a phone best (wide ones are cropped
 from the middle). Some phones put their own lock screen over it (Samsung's
 dynamic lock screen, say) until that's turned off.
 
+### Avatars
+
+Each kid's own character, standing about in front of their background like a
+video game character: it breathes, shifts its weight, blinks, looks around
+and follows you with its eyes, and every so often waves, jumps, spins, runs
+on the spot, stretches, claps, bows or dances. Tapping it makes it do
+something, swiping turns it around, and a row of buttons does each move.
+
+Avatars are VRM models: make one in VRoid Studio (free, Windows and Mac) and
+use **Export → Export as VRM** (VRM 0.x and 1.0 both work). Kids Setup →
+**Avatars** adds them (**＋ Add avatar** with the .vrm file; the name comes
+from the file unless you type one), shows one moving with buttons to try
+each move, and has **Rename**, **New file** (kids keep it) and **Delete**.
+**Who has which** picks each kid's; the first avatar is everyone's until
+then. Kids get a **My avatar** button on their home screen once there's at
+least one avatar, and can change theirs (🔁) and their background (🖼️, the
+same one their characters stand in front of) there.
+
+The built-in moves work on any avatar. **Moves** adds more: Mixamo
+animations (pick any character on Mixamo, then **Download → FBX, Without
+Skin**), .glb animations, VRM Animations (.vrma), or **Copy a character's
+dance**. They're fitted to each avatar's own size and shape. A move is
+**Standing about** (how avatars stand around, instead of the built-in
+breathing and swaying), **Now and then** (done at random and when tapped)
+or **Dance**; the last two also get a button on the kid's screen. The files
+are kept with the 3D files (not in the nightly database backup).
+
 ### Songs to brush to
 
 Kids Setup → **Songs** has music for brushing, in the same groups as

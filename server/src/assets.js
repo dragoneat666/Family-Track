@@ -225,6 +225,13 @@ function readFbxAnimation(file) {
 // Takes .glb (Meshy) or .fbx (Mixamo "Without Skin" downloads). `which` picks
 // one animation from a file with several (one dance each).
 export async function processDance(characterId, danceId, file, which = 0) {
+  return processMotion(file, path.join(characterDir(characterId), 'dances', `${danceId}.glb`), which);
+}
+
+// One animation of a .glb or .fbx (e.g. a Mixamo download) saved on its own
+// to `out`: the skeleton's bones and that motion, no meshes. Returns the
+// animation's name. (Dances, and the avatars' moves.)
+export async function processMotion(file, out, which = 0) {
   const io = await getIO();
   const doc = isFbx(file) ? await readFbxAnimation(file) : await io.read(file);
   const root = doc.getRoot();
@@ -234,7 +241,6 @@ export async function processDance(characterId, danceId, file, which = 0) {
   for (const skin of root.listSkins()) skin.dispose();
   anims.forEach((a, i) => { if (i !== which) a.dispose(); });
   await doc.transform(prune({ keepLeaves: true }), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
-  const out = path.join(characterDir(characterId), 'dances', `${danceId}.glb`);
   fs.mkdirSync(path.dirname(out), { recursive: true });
   await io.write(out, doc);
   return anims[which].getName();

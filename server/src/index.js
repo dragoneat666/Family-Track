@@ -28,6 +28,7 @@ import { choresRouter } from './chores.js';
 import {
   creditsRouter, creditPlan, creditsOf, streakInfo, nextCreditTime, brushCredits, giveBrushNow, todayProgress, weekFor
 } from './credits.js';
+import { avatarsRouter, hasAvatars } from './avatars.js';
 import { startBackups } from './backup.js';
 
 const VERSION = process.env.APP_VERSION || 'dev';
@@ -179,6 +180,7 @@ app.use('/api/recipes', recipesRouter);
 app.use('/api/meals', mealsRouter);
 app.use('/api/chores', choresRouter);
 app.use('/api/credits', creditsRouter);
+app.use('/api/avatars', avatarsRouter);
 
 // Everything this phone should be showing or have scheduled as Android
 // notifications for whoever is signed in on it. The app fetches it whenever
@@ -216,7 +218,7 @@ function kidState(profileId) {
   const streak = streakInfo(profileId);
   const credits = creditsOf(profileId);
   const nextCreditAt = profile.isTest ? null : nextCreditTime(profileId);
-  const base = { profile, brushedToday, brushesToday, puzzleLevel, background, streak, credits, nextCreditAt, piecePrice: getSettings().piecePrice, todayList: todayProgress(profileId), week: weekFor(profileId) };
+  const base = { profile, brushedToday, brushesToday, puzzleLevel, background, streak, credits, nextCreditAt, piecePrice: getSettings().piecePrice, todayList: todayProgress(profileId), week: weekFor(profileId), hasAvatar: hasAvatars() };
   if (!c || c.status !== 'ready') {
     return { ...base, character: c ? { id: c.id, name: c.name, status: c.status } : null };
   }

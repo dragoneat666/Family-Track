@@ -6,7 +6,7 @@ import { MyDayCard } from '../kids/MyDay.jsx';
 import { money } from '../chores/money.js';
 import { streakLine, creditWord } from '../brush/credits.js';
 
-export default function KidHome({ profile, onBrush, onBuild, onCharacters, onCharacter, onExercises, onChores, onCredits, onWeek, onContacts, onSettings }) {
+export default function KidHome({ profile, onBrush, onBuild, onCharacters, onCharacter, onExercises, onChores, onCredits, onAvatar, onWeek, onContacts, onSettings }) {
   const [state, setState] = useState(null);
   const [error, setError] = useState('');
   const [chores, setChores] = useState(null);
@@ -91,6 +91,13 @@ export default function KidHome({ profile, onBrush, onBuild, onCharacters, onCha
                   {list.done >= list.total ? 'All done today ✓' : `${list.done} of ${list.total} done today`}
                 </span>
               )}
+            </button>
+          )}
+
+          {onAvatar && state.hasAvatar && (
+            <button className="big-action my-avatar" onClick={onAvatar}>
+              <span className="big-emoji">🧍</span>
+              <span className="big-label">My avatar</span>
             </button>
           )}
 

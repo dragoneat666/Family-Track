@@ -33,7 +33,7 @@ export function fitClip(clip, model, danceScene) {
 // Subtract the hips' average sideways/forward position over about a second
 // around each moment (x and z only; up and down are left alone), measured
 // from where the dance starts.
-function stayInPlace(track, window = 0.5) {
+export function stayInPlace(track, window = 0.5) {
   const { times, values } = track;
   const n = times.length;
   if (n < 3) return;

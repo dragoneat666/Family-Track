@@ -10,6 +10,7 @@ import { MyWeek } from '../kids/MyDay.jsx';
 import ContactsScreen from '../contacts/ContactsScreen.jsx';
 import KidChores from '../chores/KidChores.jsx';
 import KidCredits from '../credits/KidCredits.jsx';
+import KidAvatar from '../avatar/KidAvatar.jsx';
 
 // A kid's screens: home (with My Day), brushing, building, exercises, the
 // Characters screen, My Week and Contacts (to look numbers up). Used for real kids and for the test kid in the parent area (top =
@@ -49,6 +50,8 @@ export default function KidArea({ profile, onSettings, top }) {
       return <KidChores profile={profile} onExit={home} />;
     case 'credits':
       return <KidCredits profile={profile} onExit={home} onBrush={() => go('brush')} />;
+    case 'avatar':
+      return <KidAvatar profile={profile} onExit={home} />;
     case 'contacts':
       return (
         <div className="kid-page" style={{ '--c': profile.color }}>
@@ -83,6 +86,7 @@ export default function KidArea({ profile, onSettings, top }) {
             onExercises={() => go('exercises')}
             onChores={() => go('chores')}
             onCredits={() => go('credits')}
+            onAvatar={() => go('avatar')}
             onWeek={() => go('week')}
             onContacts={() => go('contacts')}
             onSettings={onSettings}

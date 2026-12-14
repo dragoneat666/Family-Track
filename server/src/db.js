@@ -699,7 +699,25 @@ const MIGRATIONS = [
       ['Brush teeth', '🪥', 'brush_pm', 100, 'Before bed', null],
       ['Read for 15 minutes', '📚', 'ask', 100, 'In bed', null]
     ].forEach((x, n) => add.run(...x, n + 1, day));
-  }
+  },
+  // Avatars (avatars.js): VRM models made in VRoid Studio, each kid's pick,
+  // and moves (animations any avatar can do).
+  `CREATE TABLE avatars (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1,
+    sort INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE avatar_moves (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'action', -- idle (stands like this) | action (now and then, or a tap) | dance
+    type TEXT NOT NULL DEFAULT 'rig',    -- rig (bones + one animation, .glb) | vrma (VRM Animation)
+    sort INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  ALTER TABLE profiles ADD COLUMN avatar_id INTEGER REFERENCES avatars(id) ON DELETE SET NULL;`
 ];
 
 const current = db.prepare('PRAGMA user_version').get().user_version;

@@ -1,0 +1,89 @@
+import { useEffect, useRef, useState } from 'react';
+import { api } from '../api.js';
+import { Sheet } from '../lists/ui.jsx';
+import BackgroundPicker from '../scenes/BackgroundPicker.jsx';
+import { scenePicture } from '../scenes/picture.js';
+import AvatarStage, { builtInActions } from './AvatarStage.jsx';
+
+// A kid's avatar: standing about in front of their background, doing
+// things now and then. Tap it (or a button) and it does something; swipe
+// to turn it. They can pick another avatar, and their background (the same
+// one their characters stand in front of).
+export default function KidAvatar({ profile, onExit }) {
+  const [data, setData] = useState(null); // { avatars, moves, chosen }
+  const [background, setBackground] = useState(undefined);
+  const [backdrop, setBackdrop] = useState(null);
+  const [picking, setPicking] = useState(null); // 'avatar' | 'background'
+  const [error, setError] = useState('');
+  const sceneRef = useRef(null);
+
+  useEffect(() => {
+    api.get(`/api/avatars?kid=${profile.id}`).then(setData).catch((e) => setError(e.message));
+    api.get(`/api/kids/${profile.id}/state`).then((s) => setBackground(s.background || null)).catch(() => setBackground(null));
+  }, [profile.id]);
+
+  useEffect(() => {
+    let live = true;
+    setBackdrop(null);
+    if (background) scenePicture(background).then((p) => live && setBackdrop(p.url)).catch(() => {});
+    return () => { live = false; };
+  }, [background?.id, background?.version]);
+
+  async function choose(id) {
+    try {
+      setData(await api.put(`/api/avatars/kid/${profile.id}`, { avatarId: id }));
+      setPicking(null);
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  const avatar = data?.avatars.find((a) => a.id === data.chosen);
+  const extra = (data?.moves || []).filter((m) => m.kind !== 'idle');
+
+  return (
+    <div className="build-screen avatar-screen" style={{ '--c': profile.color }}>
+      <header className="build-header">
+        <button data-back className="btn" onClick={onExit}>← Back</button>
+        <div className="build-title grow">{avatar ? avatar.name : 'My avatar'}</div>
+        {data?.avatars.length > 1 && (
+          <button className="btn" title="Change avatar" onClick={() => setPicking('avatar')}>🔁<span className="btn-words"> Change</span></button>
+        )}
+        <button className="btn" title="Background" onClick={() => setPicking('background')}>🖼️<span className="btn-words"> Background</span></button>
+      </header>
+      {error && <p className="error">{error}</p>}
+      {!data && !error && <div className="stage-msg"><div className="spinner" />Loading…</div>}
+      {data && !avatar && <div className="stage-msg">No avatars yet. Ask a grown-up to add one!</div>}
+      {avatar && background !== undefined && (
+        <AvatarStage avatar={avatar} moves={data.moves} backdrop={backdrop} sceneRef={sceneRef} />
+      )}
+      {avatar && (
+        <footer className="avatar-moves">
+          {builtInActions().map(([key, label]) => (
+            <button key={key} className="btn" onClick={() => sceneRef.current?.play(key)}>{label}</button>
+          ))}
+          {extra.map((m) => (
+            <button key={m.id} className="btn" onClick={() => sceneRef.current?.play(m.id)}>
+              {m.kind === 'dance' ? '💃' : '⭐'} {m.name}
+            </button>
+          ))}
+        </footer>
+      )}
+      {picking === 'avatar' && (
+        <Sheet title="🔁 Pick your avatar" onClose={() => setPicking(null)} closeLabel="Close">
+          <div className="avatar-pick">
+            {data.avatars.map((a) => (
+              <button key={a.id} className={`btn big${a.id === data.chosen ? ' primary' : ''}`} onClick={() => choose(a.id)}>
+                {a.id === data.chosen ? '✓ ' : ''}{a.name}
+              </button>
+            ))}
+          </div>
+        </Sheet>
+      )}
+      {picking === 'background' && (
+        <BackgroundPicker profile={profile} current={background} onClose={() => setPicking(null)}
+          onPicked={(b) => { setBackground(b); setPicking(null); }} />
+      )}
+    </div>
+  );
+}
