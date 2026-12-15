@@ -334,7 +334,10 @@ checks it and says if a material it names isn't in the avatar. In
 
 - `colors`: `{ id, label, materials: [names], default, swatches: [hex] }`.
   A color is a tint multiplied into those materials' color and shade color;
-  `#ffffff` leaves the file's own color, and tints only darken.
+  `#ffffff` leaves the file's own color, and tints only darken. A color
+  with `onlyWith: { slot, option }` belongs to one piece of clothing: its
+  swatches show on that slot's tab while that option is picked (it's put on
+  either way). Kids who saved before a color was added get its `default`.
 - `slots` with `kind: "texture"`: `{ id, label, material, default, preview,
   options: [{ id, label, texture, thumb }] }`, another picture on that
   material (and its outline). `preview` names a color shown on the same tab.
@@ -342,8 +345,10 @@ checks it and says if a material it names isn't in the avatar. In
   name: weight }`, face shapes held all the time and faded out while the
   avatar blinks, smiles or talks.
 - `slots` with `kind: "show"`: options with `node`, the name of a part of
-  the avatar (a hairstyle's group node, `Hair_<id>`). The chosen one shows
-  and the other options' parts hide. Kids' looks keep only the option id.
+  the avatar (a hairstyle's or a piece of clothing's group node, `Hair_<id>`,
+  `Top_<id>`). The chosen one shows and the other options' parts hide. Kids'
+  looks keep only the option id. A slot with `onlyWith` colors (clothes)
+  shows the whole avatar in the creator; other slots show the face.
 
 Colors also tint the materials' emissive color (VRoid's hair shine), and
 every material with a listed name (hair materials repeat per hairstyle).

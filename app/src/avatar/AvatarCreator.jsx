@@ -3,9 +3,9 @@ import { api } from '../api.js';
 import AvatarStage, { partUrl } from './AvatarStage.jsx';
 import { fullLook } from './look.js';
 
-// "Make it mine": a kid trying on colors, eye and eyebrow styles and a
-// mouth for their avatar, from its parts set. The avatar wears each choice
-// straight away; Save keeps it.
+// "Make it mine": a kid trying on colors, hairstyles, eye and eyebrow
+// styles, a mouth and clothes for their avatar, from its parts set. The
+// avatar wears each choice straight away; Save keeps it.
 const NO_MOVES = [];
 
 export default function AvatarCreator({ avatar, look, backdrop, onSave, onClose }) {
@@ -65,30 +65,38 @@ export default function AvatarCreator({ avatar, look, backdrop, onSave, onClose 
             ))}
           </div>
         )}
-        {section?.color && (
-          <div className="creator-swatches" aria-label={section.color.label}>
-            {section.slot && <span className="small muted">{section.color.label}</span>}
-            {section.color.swatches.map((hex) => (
-              <button key={hex} className={`creator-swatch${draft.colors[section.color.id] === hex ? ' active' : ''}`}
-                style={{ background: hex }} title={hex} onClick={() => setColor(section.color.id, hex)} />
-            ))}
-          </div>
-        )}
+        {(section?.colors || [])
+          .filter((c) => !c.onlyWith || draft.slots[c.onlyWith.slot] === c.onlyWith.option)
+          .map((c) => (
+            <div key={c.id} className="creator-swatches" aria-label={c.label}>
+              {section.slot && <span className="small muted">{c.label}</span>}
+              {c.swatches.map((hex) => (
+                <button key={hex} className={`creator-swatch${draft.colors[c.id] === hex ? ' active' : ''}`}
+                  style={{ background: hex }} title={hex} onClick={() => setColor(c.id, hex)} />
+              ))}
+            </div>
+          ))}
       </div>
     </div>
   );
 }
 
 // The creator's tabs: colors on their own (skin, hair), then each slot with
-// the color that goes with it (eyes: style + color).
+// the colors that go with it (eyes: style + color; top: the color of the
+// top that's picked, from the colors' onlyWith).
 function sectionsOf(parts) {
   const out = [];
-  const pairedColor = (s) => parts.colors.find((c) => c.id === s.preview);
+  const paired = (s) => parts.colors.filter((c) => c.id === s.preview || c.onlyWith?.slot === s.id);
+  const inSlot = new Set(parts.slots.flatMap(paired));
   for (const c of parts.colors) {
-    if (parts.slots.some((s) => pairedColor(s) === c)) continue;
-    out.push({ key: `c-${c.id}`, label: c.label, color: c, focus: c.id === 'skin' ? 'body' : 'face' });
+    if (inSlot.has(c)) continue;
+    out.push({ key: `c-${c.id}`, label: c.label, colors: [c], focus: c.id === 'skin' ? 'body' : 'face' });
   }
-  for (const s of parts.slots) out.push({ key: `s-${s.id}`, label: s.label, slot: s, color: pairedColor(s), focus: 'face' });
+  for (const s of parts.slots) {
+    // Clothes (slots with their own colors) are seen whole; the rest up close.
+    const clothes = parts.colors.some((c) => c.onlyWith?.slot === s.id);
+    out.push({ key: `s-${s.id}`, label: s.label, slot: s, colors: paired(s), focus: clothes ? 'body' : 'face' });
+  }
   return out;
 }
 

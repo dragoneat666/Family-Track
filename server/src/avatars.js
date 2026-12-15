@@ -143,7 +143,10 @@ function cleanParts(raw, files) {
     const materials = (Array.isArray(c.materials) ? c.materials : []).map((m) => text(m, 100)).filter(Boolean).slice(0, 20);
     if (!materials.length) throw bad(`color ${id} lists no materials`);
     const def = HEX.test(c.default || '') ? c.default.toLowerCase() : swatches[0] || '#ffffff';
-    return { id, label: label(c.label, id), materials, default: def, swatches: swatches.length ? swatches : [def] };
+    // onlyWith: a piece of clothing's color, picked only while that piece is worn.
+    const w = c.onlyWith;
+    const onlyWith = ID.test(String(w?.slot || '')) && ID.test(String(w?.option || '')) ? { slot: String(w.slot), option: String(w.option) } : undefined;
+    return { id, label: label(c.label, id), materials, default: def, swatches: swatches.length ? swatches : [def], ...(onlyWith ? { onlyWith } : {}) };
   });
   const slots = (Array.isArray(raw.slots) ? raw.slots : []).slice(0, 20).map((s) => {
     const id = uniqueId(s.id, 'slots');
@@ -175,6 +178,10 @@ function cleanParts(raw, files) {
     const preview = ID.test(String(s.preview || '')) ? String(s.preview) : undefined;
     return { id, label: label(s.label, id), kind: s.kind, ...(material ? { material } : {}), ...(preview ? { preview } : {}), default: def, options };
   });
+  for (const c of colors) {
+    const s = c.onlyWith && slots.find((x) => x.id === c.onlyWith.slot);
+    if (c.onlyWith && !s?.options.some((o) => o.id === c.onlyWith.option)) throw bad(`color ${c.id}: onlyWith names no slot option ${c.onlyWith.slot}/${c.onlyWith.option}`);
+  }
   if (!colors.length && !slots.length) throw bad('no colors or slots');
   return { base: { id: text(raw.base?.id, 40) || null, label: text(raw.base?.label, 40) || null }, colors, slots };
 }
