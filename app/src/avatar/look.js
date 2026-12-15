@@ -2,8 +2,12 @@ import * as THREE from 'three';
 
 // A kid's own look on top of a base avatar, from the base's parts set
 // (parts.json, uploaded with the avatar in Kids Setup -> Avatars):
-// - colors: a tint multiplied into named materials' color and shade color
-//   (#ffffff = as the file has it; tints only darken);
+// - colors: a tint multiplied into named materials' color, shade color and
+//   emissive color (VRoid's hair shine); #ffffff = as the file has it, tints
+//   only darken, and every material with a listed name gets it (hair
+//   materials repeat once per hairstyle);
+// - show slots: one part of the avatar shown, the others hidden (hairstyles,
+//   each a group node in the file);
 // - texture slots: another picture on one material (eye and eyebrow styles);
 // - resting face slots: face shapes (morph targets) held all the time, like
 //   a smile, faded out while the avatar talks, blinks or looks happy.
@@ -44,7 +48,7 @@ export class AvatarLook {
       if (!o.isMesh) return;
       for (const m of [].concat(o.material)) {
         if (!this.orig.has(m)) {
-          this.orig.set(m, { color: m.color?.clone(), shade: m.shadeColorFactor?.clone(), map: m.map, shadeMap: m.shadeMultiplyTexture });
+          this.orig.set(m, { color: m.color?.clone(), shade: m.shadeColorFactor?.clone(), emissive: m.emissive?.clone(), map: m.map, shadeMap: m.shadeMultiplyTexture });
         }
       }
       if (o.morphTargetDictionary && Object.keys(o.morphTargetDictionary).some((n) => n.startsWith('Fcl_'))) this.faces.push(o);
@@ -54,6 +58,14 @@ export class AvatarLook {
 
   // Another parts set (re-uploaded): everything is put on again.
   setParts(parts, fileUrl) {
+    // Parts the old set hid come back first, as the file has them.
+    for (const s of this.parts?.slots || []) {
+      if (s.kind !== 'show') continue;
+      for (const o of s.options) {
+        const node = o.node ? this.vrm.scene.getObjectByName(o.node) : null;
+        if (node) node.visible = true;
+      }
+    }
     this.parts = parts;
     this.fileUrl = fileUrl;
     this.applied = { colors: {}, slots: {} };
@@ -70,6 +82,16 @@ export class AvatarLook {
       const o = this.orig.get(m);
       if (o.color && m.color) m.color.copy(o.color).multiply(t);
       if (o.shade && m.shadeColorFactor) m.shadeColorFactor.copy(o.shade).multiply(t);
+      if (o.emissive && m.emissive) m.emissive.copy(o.emissive).multiply(t);
+    }
+  }
+
+  // Show the chosen option's node, hide the other options' nodes. A name
+  // is needed: getObjectByName('') would find the avatar itself.
+  show(slot, chosen) {
+    for (const o of slot.options) {
+      const node = o.node ? this.vrm.scene.getObjectByName(o.node) : null;
+      if (node) node.visible = o.id === chosen;
     }
   }
 
@@ -113,6 +135,8 @@ export class AvatarLook {
       const opt = s.options.find((o) => o.id === slots[s.id]);
       if (s.kind === 'texture' && this.applied.slots[s.id] !== slots[s.id]) {
         pictures.push(this.picture(s.material, opt?.texture || null));
+      } else if (s.kind === 'show' && this.applied.slots[s.id] !== slots[s.id]) {
+        this.show(s, slots[s.id]);
       } else if (s.kind === 'restingFace') {
         Object.assign(resting, opt?.restingFace || {});
       }

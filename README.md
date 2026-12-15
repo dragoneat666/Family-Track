@@ -341,6 +341,12 @@ checks it and says if a material it names isn't in the avatar. In
 - `slots` with `kind: "restingFace"`: options with `restingFace: { morph
   name: weight }`, face shapes held all the time and faded out while the
   avatar blinks, smiles or talks.
+- `slots` with `kind: "show"`: options with `node`, the name of a part of
+  the avatar (a hairstyle's group node, `Hair_<id>`). The chosen one shows
+  and the other options' parts hide. Kids' looks keep only the option id.
+
+Colors also tint the materials' emissive color (VRoid's hair shine), and
+every material with a listed name (hair materials repeat per hairstyle).
 
 Paths are relative to `parts.json`; pictures are PNG, JPEG or WebP.
 

@@ -147,7 +147,7 @@ function cleanParts(raw, files) {
   });
   const slots = (Array.isArray(raw.slots) ? raw.slots : []).slice(0, 20).map((s) => {
     const id = uniqueId(s.id, 'slots');
-    if (!['texture', 'restingFace'].includes(s.kind)) throw bad(`slot ${id}: kind must be texture or restingFace`);
+    if (!['texture', 'restingFace', 'show'].includes(s.kind)) throw bad(`slot ${id}: kind must be texture, restingFace or show`);
     const material = s.kind === 'texture' ? text(s.material, 100) : undefined;
     if (s.kind === 'texture' && !material) throw bad(`slot ${id} names no material`);
     const options = (Array.isArray(s.options) ? s.options : []).slice(0, 60).map((o) => {
@@ -156,6 +156,11 @@ function cleanParts(raw, files) {
       if (s.kind === 'texture') {
         opt.texture = pic(o.texture, `${id}/${oid}`);
         if (!opt.texture) throw bad(`${id}/${oid} has no texture`);
+      } else if (s.kind === 'show') {
+        // A part of the avatar (a hairstyle) shown while the others hide.
+        // No node: this option shows none of them.
+        const node = text(o.node, 100);
+        if (node) opt.node = node;
       } else {
         opt.restingFace = {};
         for (const [n, w] of Object.entries(o.restingFace || {}).slice(0, 20)) {
@@ -174,10 +179,12 @@ function cleanParts(raw, files) {
   return { base: { id: text(raw.base?.id, 40) || null, label: text(raw.base?.label, 40) || null }, colors, slots };
 }
 
-// Material names the parts set uses that the avatar's file doesn't have.
+// Material and node names the parts set uses that the avatar's file doesn't have.
 function missingMaterials(avatarId, parts) {
-  const have = new Set((glbJson(avatarFile(avatarId))?.materials || []).map((m) => m.name));
-  const want = [...parts.colors.flatMap((c) => c.materials), ...parts.slots.filter((s) => s.material).map((s) => s.material)];
+  const gltf = glbJson(avatarFile(avatarId)) || {};
+  const have = new Set([...(gltf.materials || []), ...(gltf.nodes || [])].map((m) => m.name));
+  const want = [...parts.colors.flatMap((c) => c.materials), ...parts.slots.filter((s) => s.material).map((s) => s.material),
+    ...parts.slots.flatMap((s) => s.options.map((o) => o.node).filter(Boolean))];
   return [...new Set(want.filter((m) => !have.has(m)))];
 }
 
@@ -218,7 +225,7 @@ function saveParts(avatarId, zipFile) {
   fs.renameSync(tmp, dir);
   db.prepare('UPDATE avatars SET parts = ?, parts_version = MAX(parts_version + 1, ?) WHERE id = ?').run(JSON.stringify(parts), now(), avatarId);
   const missing = missingMaterials(avatarId, parts);
-  return missing.length ? [`This avatar has no material named ${missing.join(', ')}: those choices won’t change anything.`] : [];
+  return missing.length ? [`This avatar has no part named ${missing.join(', ')}: those choices won’t change anything.`] : [];
 }
 
 // A kid's look checked against the parts set: only real colors and choices.
@@ -423,7 +430,7 @@ avatarsRouter.post('/:id/file', requireAdult, upload.single('vrm'), (req, res) =
   }
   const a = avatarRow(req.params.id);
   const missing = a.parts ? missingMaterials(a.id, JSON.parse(a.parts)) : [];
-  res.json({ ...listing(null), warnings: missing.length ? [`The new file has no material named ${missing.join(', ')}: those choices won’t change anything.`] : [] });
+  res.json({ ...listing(null), warnings: missing.length ? [`The new file has no part named ${missing.join(', ')}: those choices won’t change anything.`] : [] });
 });
 
 avatarsRouter.put('/:id', requireAdult, (req, res) => {
