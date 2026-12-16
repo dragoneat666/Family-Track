@@ -15,7 +15,8 @@ export const builtInActions = () => Object.entries(ACTIONS).map(([key, a]) => [k
 // An avatar standing about in front of a backdrop picture (or the plain
 // stage), in a kid's look (from its parts set). sceneRef gets the
 // AvatarScene, to make it do things. focus: 'face' to look closely at its face.
-export default function AvatarStage({ avatar, moves, look, backdrop, auto = true, focus = 'body', sceneRef, className = '' }) {
+// allowHidden: the look can have pieces a grown-up hid (the parts viewer).
+export default function AvatarStage({ avatar, moves, look, backdrop, auto = true, focus = 'body', allowHidden = false, sceneRef, className = '' }) {
   const holderRef = useRef(null);
   const ownRef = useRef(null);
   const [loading, setLoading] = useState(true);
@@ -32,7 +33,7 @@ export default function AvatarStage({ avatar, moves, look, backdrop, auto = true
       .then(async () => {
         scene.setMoves((moves || []).map((m) => ({ ...m, url: moveUrl(m) })), api.authHeaders());
         scene.setFocus(focusRef.current);
-        if (avatar.parts) await scene.setLook(avatar.parts, lookRef.current, (p) => partUrl(avatar, p), api.authHeaders()).catch(() => {});
+        if (avatar.parts) await scene.setLook(avatar.parts, lookRef.current, (p) => partUrl(avatar, p), api.authHeaders(), { hidden: allowHidden }).catch(() => {});
         setLoading(false);
       })
       .catch((e) => {
@@ -52,7 +53,7 @@ export default function AvatarStage({ avatar, moves, look, backdrop, auto = true
   const lookKey = JSON.stringify(look || {});
   useEffect(() => {
     const scene = ownRef.current;
-    if (scene?.vrm && avatar?.parts) scene.setLook(avatar.parts, look, (p) => partUrl(avatar, p), api.authHeaders()).catch(() => {});
+    if (scene?.vrm && avatar?.parts) scene.setLook(avatar.parts, look, (p) => partUrl(avatar, p), api.authHeaders(), { hidden: allowHidden }).catch(() => {});
   }, [lookKey]);
 
   const focusRef = useRef(focus);

@@ -24,6 +24,9 @@ const FADE_OUT = 0.45;
 const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const between = (a, b) => a + Math.random() * (b - a);
 const I = new THREE.Quaternion();
+// A material's name as the parts set has it (without what three-vrm or the
+// export added on the end).
+const baseName = (name) => (name || '').replace(/( \((Outline|Instance)\))+$/, '');
 
 export class AvatarScene {
   // options: auto (random actions now and then, default true), onAction(label)
@@ -132,12 +135,95 @@ export class AvatarScene {
 
   // The kid's look from the avatar's parts set (see look.js). Call again
   // with a new look to change it straight away.
-  async setLook(parts, look, fileUrl, headers) {
+  async setLook(parts, look, fileUrl, headers, options) {
     if (!this.vrm || !parts) return;
     // One per loaded avatar: it remembers the materials as the file had them.
     if (!this.appearance) this.appearance = new AvatarLook(this.vrm, parts, fileUrl, headers);
     else if (JSON.stringify(this.appearance.parts) !== JSON.stringify(parts)) this.appearance.setParts(parts, fileUrl);
-    await this.appearance.apply(look);
+    await this.appearance.apply(look, options);
+  }
+
+  // A picture of part of the avatar as it stands now (a parts set's preview
+  // pictures). frame: { nodes: [names] } fits those parts of it (with head:
+  // true, only down to the shoulders: a long braid would make the head
+  // tiny), { materials: [names] } the meshes showing those materials, 'face'
+  // its head, 'mouth' its mouth and chin. turn: how far it's turned (0 =
+  // from the front); margin: room around it (1.25 = a quarter of its size).
+  // Returns a PNG blob, size × size, see-through behind, or null if there's
+  // nothing of that to see.
+  async snapshot(frame, { size = 256, turn = 0, margin = 1.25 } = {}) {
+    const vrm = this.vrm;
+    if (!vrm) return null;
+    // Standing about with its eyes open, head straight, facing the front:
+    // one frame like that.
+    const keep = { turn: this.userTurn, blink: { ...this.blink }, look: { ...this.look } };
+    this.action = null;
+    this.smile = 0;
+    this.userTurn = turn;
+    this.blink.at = -10;
+    this.blink.next = Infinity;
+    this.look.now = this.look.to = 0;
+    this.look.next = Infinity;
+    try {
+      this.frame();
+      vrm.scene.updateMatrixWorld(true);
+      const box = new THREE.Box3();
+      const shown = (o) => { for (let x = o; x; x = x.parent) if (!x.visible) return false; return true; };
+      const h = this.height;
+      if (frame === 'face' || frame === 'mouth') {
+        const head = this.bones.get('head').getWorldPosition(new THREE.Vector3());
+        const [up, across] = frame === 'face' ? [0.05, 0.2] : [0.005, 0.07];
+        head.y += up * h;
+        box.setFromCenterAndSize(head, new THREE.Vector3(across * h, across * h, 0.1 * h));
+      } else if (frame?.nodes) {
+        for (const n of frame.nodes) {
+          const o = n && vrm.scene.getObjectByName(n);
+          if (o && shown(o)) box.expandByObject(o, true);
+        }
+      } else if (frame?.materials) {
+        vrm.scene.traverse((o) => {
+          if (o.isMesh && shown(o) && [].concat(o.material).some((m) => !m.isOutline && frame.materials.includes(baseName(m.name)))) box.expandByObject(o, true);
+        });
+      }
+      if (frame?.head && !box.isEmpty()) {
+        box.min.y = Math.max(box.min.y, this.bones.get('head').getWorldPosition(new THREE.Vector3()).y - 0.12 * h);
+      }
+      if (box.isEmpty()) return null;
+
+      const c = box.getCenter(new THREE.Vector3());
+      const s = box.getSize(new THREE.Vector3());
+      const span = Math.max(s.x, s.y) * margin;
+      const cam = new THREE.PerspectiveCamera(20, 1, 0.01, 100);
+      const dist = span / 2 / Math.tan(THREE.MathUtils.degToRad(10)) + s.z / 2;
+      cam.position.set(c.x, c.y, c.z + dist);
+      cam.lookAt(c);
+      cam.near = dist / 50;
+      cam.far = dist * 10;
+      cam.updateProjectionMatrix();
+
+      // Drawn once into the canvas at the picture's size, copied out, and the
+      // canvas put back, all before the screen shows it.
+      const r = this.renderer;
+      const ratio = r.getPixelRatio();
+      const was = r.getSize(new THREE.Vector2());
+      const out = document.createElement('canvas');
+      out.width = out.height = size;
+      try {
+        r.setPixelRatio(1);
+        r.setSize(size * 2, size * 2, false);
+        r.render(this.scene, cam);
+        out.getContext('2d').drawImage(r.domElement, 0, 0, size * 2, size * 2, 0, 0, size, size);
+      } finally {
+        r.setPixelRatio(ratio);
+        r.setSize(was.x, was.y, false);
+        r.render(this.scene, this.camera);
+      }
+      return await new Promise((ok) => out.toBlob(ok, 'image/png'));
+    } finally {
+      this.userTurn = keep.turn;
+      Object.assign(this.blink, keep.blink);
+      Object.assign(this.look, keep.look);
+    }
   }
 
   // The moves added in Kids Setup: [{ id, name, kind, url }]. Idle moves

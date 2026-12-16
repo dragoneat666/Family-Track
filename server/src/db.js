@@ -729,7 +729,11 @@ const MIGRATIONS = [
     avatar_id INTEGER NOT NULL REFERENCES avatars(id) ON DELETE CASCADE,
     look TEXT NOT NULL,
     PRIMARY KEY (profile_id, avatar_id)
-  );`
+  );`,
+  // A grown-up's changes to an avatar's parts set (avatars.js): new names,
+  // starting choices, hidden pieces and pictures the app took. Kept apart
+  // from the parts set so a new parts zip keeps them.
+  `ALTER TABLE avatars ADD COLUMN parts_edits TEXT;`
 ];
 
 const current = db.prepare('PRAGMA user_version').get().user_version;

@@ -56,7 +56,7 @@ export default function AvatarCreator({ avatar, look, backdrop, onSave, onClose 
         </div>
         {section?.slot && (
           <div className="creator-options">
-            {section.slot.options.map((o) => (
+            {section.slot.options.filter((o) => !o.hidden).map((o) => (
               <button key={o.id} className={`creator-option${draft.slots[section.slot.id] === o.id ? ' active' : ''}`}
                 onClick={() => setSlot(section.slot.id, o.id)}>
                 {o.thumb ? <AuthImg src={partUrl(avatar, o.thumb)} alt="" /> : <span className="creator-noimg">{o.label[0]}</span>}
@@ -84,7 +84,7 @@ export default function AvatarCreator({ avatar, look, backdrop, onSave, onClose 
 // The creator's tabs: colors on their own (skin, hair), then each slot with
 // the colors that go with it (eyes: style + color; top: the color of the
 // top that's picked, from the colors' onlyWith).
-function sectionsOf(parts) {
+export function sectionsOf(parts) {
   const out = [];
   const paired = (s) => parts.colors.filter((c) => c.id === s.preview || c.onlyWith?.slot === s.id);
   const inSlot = new Set(parts.slots.flatMap(paired));
@@ -103,7 +103,7 @@ function sectionsOf(parts) {
 
 // A picture from the server (which needs the sign-in, so not a plain <img src>).
 const loaded = new Map();
-function AuthImg({ src, alt }) {
+export function AuthImg({ src, alt }) {
   const [url, setUrl] = useState(null);
   useEffect(() => {
     let live = true;

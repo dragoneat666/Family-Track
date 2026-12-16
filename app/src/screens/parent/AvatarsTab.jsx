@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api.js';
 import { useParentCall } from './useParentCall.js';
 import AvatarStage, { builtInActions, MOVE_KINDS } from '../../avatar/AvatarStage.jsx';
+import AvatarParts from './AvatarParts.jsx';
 
 // Avatars: each kid's own character, made in VRoid Studio (free) and
 // exported as a .vrm file. Kids see an Avatar button once there's at least
@@ -17,6 +18,7 @@ export default function AvatarsTab({ onAuthLost }) {
   const [renaming, setRenaming] = useState(null); // { what: 'avatar' | 'move', id, name }
   const [dances, setDances] = useState(null);
   const [auto, setAuto] = useState(true);
+  const [viewing, setViewing] = useState(null); // avatar id in the parts viewer
   const sceneRef = useRef(null);
   const nameRef = useRef(null);
   const vrmRef = useRef(null);
@@ -131,6 +133,12 @@ export default function AvatarsTab({ onAuthLost }) {
 
   if (!data) return <div className="stack">{error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>}</div>;
 
+  const inViewer = data.avatars.find((a) => a.id === viewing && a.parts);
+  if (inViewer) {
+    return <AvatarParts avatar={inViewer} call={call} error={error} setError={setError} onData={setData}
+      onClose={() => { setError(''); setViewing(null); }} />;
+  }
+
   const preview = data.avatars.find((a) => a.id === previewId) || data.avatars[0];
   const renameForm = (what, x) => renaming?.what === what && renaming.id === x.id && (
     <form className="row wrap grow" onSubmit={rename}>
@@ -152,7 +160,8 @@ export default function AvatarsTab({ onAuthLost }) {
       <p className="muted">Each kid’s own character, standing about and doing things like in a video game, in front of their background.
         Make one in VRoid Studio (free, for Windows and Mac), then use <b>Export → Export as VRM</b> and add the .vrm file here.
         Kids get an Avatar button on their home screen once there’s at least one.
-        Add the avatar’s parts set too (a zip of its parts folder, with parts.json) and kids can change its colors, eyes, eyebrows and mouth with <b>Make it mine</b>.</p>
+        Add the avatar’s parts set too (a zip of its parts folder, with parts.json) and kids can change its colors, hair, eyes, eyebrows, mouth and clothes with <b>Make it mine</b>.
+        <b> 🧩 Parts</b> shows every choice in it: rename them, pick the starting ones, hide pieces and take their pictures.</p>
 
       {preview && (
         <section className="card stack">
@@ -182,6 +191,7 @@ export default function AvatarsTab({ onAuthLost }) {
                   <br /><span className="muted small">{partsLine(a.parts)}</span>
                 </span>
                 {preview?.id !== a.id && <button className="btn small" onClick={() => setPreviewId(a.id)}>👀 Show</button>}
+                {a.parts && <button className="btn small primary" onClick={() => { setError(''); setWarnings([]); setViewing(a.id); }}>🧩 Parts</button>}
                 <button className="btn small" onClick={() => setRenaming({ what: 'avatar', id: a.id, name: a.name })}>Rename</button>
                 <button className="btn small" onClick={() => { replaceId.current = a.id; replaceRef.current.click(); }}>New file</button>
                 <button className="btn small" onClick={() => { partsId.current = a.id; partsRef.current.click(); }}>{a.parts ? 'New parts' : 'Add parts'}</button>
@@ -257,10 +267,11 @@ export default function AvatarsTab({ onAuthLost }) {
   );
 }
 
-// "Parts: Eyes (4), Eyebrows (3), Mouth (6); colors: Skin, Hair, …"
+// "Kids can change: Eyes (4), Eyebrows (3), Mouth (6), Skin, Hair, …"
+// (hidden pieces not counted).
 function partsLine(parts) {
   if (!parts) return 'No parts set: kids can’t change how it looks';
-  const slots = parts.slots.map((s) => `${s.label} (${s.options.length})`);
+  const slots = parts.slots.map((s) => `${s.label} (${s.options.filter((o) => !o.hidden).length})`);
   const colors = parts.colors.map((c) => c.label);
   return `Kids can change: ${[...slots, ...colors].join(', ')}`;
 }

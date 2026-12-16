@@ -20,15 +20,21 @@ import { readZip } from './zip.js';
 // avatar design work (parts.json + pictures, see README), so kids can make
 // it their own: colors (tints on named materials), eye and eyebrow styles
 // (pictures swapped on a material) and a resting face (face shapes held).
-// Each kid's look is kept per avatar.
+// Each kid's look is kept per avatar. Grown-ups can rename the choices,
+// pick the starting ones, hide pieces and have the app take the preview
+// pictures (the parts viewer); those changes are kept apart from the parts
+// set (parts_edits), so a new parts zip keeps them.
 //
-// Files: data/avatars/<id>.vrm, data/avatars/parts/<id>/… and
-// data/avatars/moves/<id>.glb|.vrma. URLs carry ?v=<version> so a replaced
-// file gets a new URL.
+// Files: data/avatars/<id>.vrm, data/avatars/parts/<id>/…,
+// data/avatars/pictures/<id>/<slot>--<option>-<time>.png (pictures the app
+// took) and data/avatars/moves/<id>.glb|.vrma. URLs carry ?v=<version> so a
+// replaced file gets a new URL.
 
 const DIR = path.join(DATA_DIR, 'avatars');
 const MOVES = path.join(DIR, 'moves');
 const PARTS = path.join(DIR, 'parts');
+const PICTURES = path.join(DIR, 'pictures');
+const APP_PICTURES = 'app-pictures/'; // where a taken picture's path starts in the parts set
 const KINDS = ['idle', 'action', 'dance'];
 const avatarFile = (id) => path.join(DIR, `${id}.vrm`);
 const moveFile = (m) => path.join(MOVES, `${m.id}.${m.type === 'vrma' ? 'vrma' : 'glb'}`);
@@ -38,7 +44,7 @@ const upload = multer({
   dest: TMP_DIR,
   limits: { fileSize: 300 * 1024 * 1024, files: 60 },
   fileFilter: (req, file, cb) => cb(null, (file.fieldname === 'vrm' ? /\.vrm$/i : file.fieldname === 'parts' ? /\.zip$/i
-    : /\.(glb|fbx|vrma)$/i).test(file.originalname))
+    : file.fieldname === 'picture' ? /\.png$/i : /\.(glb|fbx|vrma)$/i).test(file.originalname))
 });
 const drop = (files) => { for (const f of [].concat(files || [])) fs.rmSync(f.path, { force: true }); };
 
@@ -74,7 +80,7 @@ const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, ma
 // Versions are the time a file was saved (ms): ids are used again after a
 // delete, and a new avatar must never get an old one's cached file.
 const now = () => Date.now();
-const toAvatar = (a) => ({ id: a.id, name: a.name, version: a.version, parts: a.parts ? JSON.parse(a.parts) : null, partsVersion: a.parts_version });
+const toAvatar = (a) => ({ id: a.id, name: a.name, version: a.version, parts: partsOf(a), partsVersion: a.parts_version });
 const toMove = (m) => ({ id: m.id, name: m.name, kind: m.kind, type: m.type, version: m.version || m.id });
 const avatarRow = (id) => {
   const a = db.prepare('SELECT * FROM avatars WHERE id = ?').get(Number(id));
@@ -182,7 +188,14 @@ function cleanParts(raw, files) {
     const preview = ID.test(String(s.preview || '')) ? String(s.preview) : undefined;
     // focus: what the creator shows on this slot's tab, 'face' (close) or 'body'.
     const focus = ['face', 'body'].includes(s.focus) ? s.focus : undefined;
-    return { id, label: label(s.label, id), kind: s.kind, ...(material ? { material } : {}), ...(preview ? { preview } : {}), ...(focus ? { focus } : {}), default: def, options };
+    // previewWith: other choices worn in this slot's pictures ({ top:
+    // 'crop-top' }, so the hoodie doesn't hide the bottoms).
+    const previewWith = {};
+    for (const [k, v] of Object.entries(s.previewWith && typeof s.previewWith === 'object' ? s.previewWith : {}).slice(0, 20)) {
+      if (ID.test(k) && ID.test(String(v))) previewWith[k] = String(v);
+    }
+    return { id, label: label(s.label, id), kind: s.kind, ...(material ? { material } : {}), ...(preview ? { preview } : {}), ...(focus ? { focus } : {}),
+      ...(Object.keys(previewWith).length ? { previewWith } : {}), default: def, options };
   });
   for (const c of colors) {
     const s = c.onlyWith && slots.find((x) => x.id === c.onlyWith.slot);
@@ -252,10 +265,63 @@ function cleanLook(parts, look) {
   }
   for (const s of parts?.slots || []) {
     const v = look?.slots?.[s.id];
-    if (s.options.some((o) => o.id === v)) slots[s.id] = v;
+    if (s.options.some((o) => o.id === v && !o.hidden)) slots[s.id] = v;
   }
   return { colors, slots };
 }
+
+// ---------- a grown-up's changes to a parts set ----------
+// parts_edits: { colors: { <id>: { label } }, slots: { <id>: { label,
+// default } }, options: { <slot>: { <option>: { label, hidden, picture } } } }.
+
+const editsOf = (a) => (a.parts_edits ? JSON.parse(a.parts_edits) : {});
+
+// The parts set with a grown-up's changes on: new names (fileLabel keeps the
+// parts set's own), starting choices, hidden: true on hidden pieces, and the
+// pictures the app took as thumbs.
+function withEdits(parts, edits) {
+  const named = (x, e) => (e?.label ? { ...x, label: e.label, fileLabel: x.label } : x);
+  return {
+    ...parts,
+    colors: parts.colors.map((c) => named(c, edits.colors?.[c.id])),
+    slots: parts.slots.map((s) => {
+      const se = edits.slots?.[s.id];
+      let options = s.options.map((o) => {
+        const oe = edits.options?.[s.id]?.[o.id];
+        const x = named(o, oe);
+        return { ...x, ...(oe?.picture ? { thumb: APP_PICTURES + oe.picture } : {}), ...(oe?.hidden ? { hidden: true } : {}) };
+      });
+      // A parts set changed under the edits could leave nothing to pick.
+      if (options.every((o) => o.hidden)) options = options.map(({ hidden, ...o }) => o);
+      const usable = (id) => options.some((o) => o.id === id && !o.hidden);
+      const def = [se?.default, s.default].find(usable) ?? options.find((o) => !o.hidden).id;
+      return { ...named(s, se), default: def, options };
+    })
+  };
+}
+
+function partsOf(a) {
+  return a.parts ? withEdits(JSON.parse(a.parts), editsOf(a)) : null;
+}
+
+// Drops empty objects, so the edits only hold real changes.
+function prune(x) {
+  if (!x || typeof x !== 'object') return x;
+  for (const k of Object.keys(x)) {
+    const v = prune(x[k]);
+    if (v === undefined || v === false || v === '' || (typeof v === 'object' && !Object.keys(v).length)) delete x[k];
+    else x[k] = v;
+  }
+  return x;
+}
+
+function saveEdits(id, edits) {
+  db.prepare('UPDATE avatars SET parts_edits = ? WHERE id = ?').run(Object.keys(prune(edits)).length ? JSON.stringify(edits) : null, id);
+}
+
+const slotOf = (parts, id) => parts.slots.find((s) => s.id === id) || (() => { throw httpError(404, 'That group isn’t in the parts set'); })();
+const optionOf = (slot, id) => slot.options.find((o) => o.id === id) || (() => { throw httpError(404, 'That piece isn’t in the parts set'); })();
+const at = (obj, ...keys) => keys.reduce((o, k) => (o[k] ||= {}), obj);
 
 function sendFile(res, file, type) {
   if (!fs.existsSync(file)) throw httpError(404, 'File not found');
@@ -281,7 +347,9 @@ avatarsRouter.get('/:id/parts/*file', (req, res) => {
   const a = avatarRow(req.params.id);
   const rel = [].concat(req.params.file).join('/');
   if (!PICTURE.test(rel) || rel.split('/').some((x) => x === '..' || !x)) throw httpError(404, 'File not found');
-  const file = path.join(PARTS, String(a.id), rel);
+  const taken = rel.startsWith(APP_PICTURES) ? rel.slice(APP_PICTURES.length) : null;
+  if (taken?.includes('/')) throw httpError(404, 'File not found');
+  const file = taken ? path.join(PICTURES, String(a.id), taken) : path.join(PARTS, String(a.id), rel);
   res.set('Cache-Control', 'private, max-age=31536000, immutable');
   if (!fs.existsSync(file)) throw httpError(404, 'File not found');
   res.sendFile(file);
@@ -293,7 +361,7 @@ avatarsRouter.put('/kid/:kid/look', (req, res) => {
   if (!req.account.is_parent && req.account.id !== kid.id) throw httpError(403, "That's someone else's");
   const a = avatarRow(req.body?.avatarId);
   if (!a.parts) throw httpError(400, 'This avatar has no parts to choose from');
-  const look = cleanLook(JSON.parse(a.parts), req.body?.look);
+  const look = cleanLook(partsOf(a), req.body?.look);
   db.prepare(`INSERT INTO avatar_looks (profile_id, avatar_id, look) VALUES (?, ?, ?)
     ON CONFLICT (profile_id, avatar_id) DO UPDATE SET look = excluded.look`).run(kid.id, a.id, JSON.stringify(look));
   res.json(listing(kid.id));
@@ -430,6 +498,80 @@ avatarsRouter.delete('/:id/parts', requireAdult, (req, res) => {
   res.json(listing(null));
 });
 
+// A change to a parts set (the parts viewer), one at a time:
+// { color, label } renames a color; { slot, label } a group; { slot,
+// default } picks its starting choice; { slot, option, label } renames a
+// piece; { slot, option, hidden } hides it from kids or brings it back. An
+// empty label goes back to the parts set's own name.
+avatarsRouter.put('/:id/parts/edit', requireAdult, (req, res) => {
+  const a = avatarRow(req.params.id);
+  if (!a.parts) throw httpError(400, 'This avatar has no parts set');
+  const raw = JSON.parse(a.parts);
+  const edits = editsOf(a);
+  const b = req.body || {};
+  const label = text(b.label, 40);
+  if (b.color != null) {
+    const c = raw.colors.find((x) => x.id === b.color);
+    if (!c) throw httpError(404, 'That color isn’t in the parts set');
+    at(edits, 'colors', c.id).label = label;
+  } else {
+    const s = slotOf(raw, b.slot);
+    const shown = slotOf(withEdits(raw, edits), s.id);
+    if (b.option == null) {
+      if ('label' in b) at(edits, 'slots', s.id).label = label;
+      if ('default' in b) {
+        const o = optionOf(shown, b.default);
+        if (o.hidden) throw httpError(400, 'Bring that piece back before making it the starting choice');
+        at(edits, 'slots', s.id).default = o.id === s.default ? '' : o.id;
+      }
+    } else {
+      const o = optionOf(s, b.option);
+      if ('label' in b) at(edits, 'options', s.id, o.id).label = label;
+      if ('hidden' in b) {
+        if (b.hidden) {
+          if (shown.default === o.id) throw httpError(400, 'That’s the starting choice: pick another starting choice first');
+          if (shown.options.filter((x) => !x.hidden && x.id !== o.id).length < 1) throw httpError(400, `That’s the last piece left in ${shown.label}`);
+        }
+        at(edits, 'options', s.id, o.id).hidden = !!b.hidden;
+      }
+    }
+  }
+  saveEdits(a.id, edits);
+  res.json(listing(null));
+});
+
+// A picture the app took of a piece (file 'picture', a PNG; fields slot
+// and option): it becomes the piece's thumb.
+avatarsRouter.post('/:id/parts/picture', requireAdult, upload.single('picture'), (req, res) => {
+  const f = req.file;
+  try {
+    if (!f) throw httpError(400, 'No .png picture received');
+    const a = avatarRow(req.params.id);
+    if (!a.parts) throw httpError(400, 'This avatar has no parts set');
+    const s = slotOf(JSON.parse(a.parts), req.body?.slot);
+    const o = optionOf(s, req.body?.option);
+    const head = Buffer.alloc(8);
+    const fd = fs.openSync(f.path, 'r');
+    fs.readSync(fd, head, 0, 8, 0);
+    fs.closeSync(fd);
+    if (!head.equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) || f.size > 2 * 1024 * 1024) {
+      throw httpError(400, 'That isn’t a PNG picture (up to 2 MB)');
+    }
+    const dir = path.join(PICTURES, String(a.id));
+    fs.mkdirSync(dir, { recursive: true });
+    const name = `${s.id}--${o.id}-${now()}.png`;
+    fs.copyFileSync(f.path, path.join(dir, name));
+    const edits = editsOf(a);
+    const e = at(edits, 'options', s.id, o.id);
+    if (e.picture) fs.rmSync(path.join(dir, e.picture), { force: true });
+    e.picture = name;
+    saveEdits(a.id, edits);
+  } finally {
+    drop(f);
+  }
+  res.json(listing(null));
+});
+
 // A new file for an avatar (made again in VRoid): kids keep it.
 avatarsRouter.post('/:id/file', requireAdult, upload.single('vrm'), (req, res) => {
   const f = req.file;
@@ -459,6 +601,7 @@ avatarsRouter.delete('/:id', requireAdult, (req, res) => {
     db.prepare('DELETE FROM avatars WHERE id = ?').run(a.id);
     fs.rmSync(avatarFile(a.id), { force: true });
     fs.rmSync(path.join(PARTS, String(a.id)), { recursive: true, force: true });
+    fs.rmSync(path.join(PICTURES, String(a.id)), { recursive: true, force: true });
   }
   res.json(listing(null));
 });

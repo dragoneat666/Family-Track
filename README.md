@@ -354,11 +354,33 @@ checks it and says if a material it names isn't in the avatar. In
 Any slot can have `focus: "face"` or `"body"`: what the creator shows on its
 tab (the face close up, or the whole avatar). Without it, a slot with
 `onlyWith` colors (clothes) shows the whole avatar and other slots the face.
+A slot's `previewWith: { slot: option }` names other choices worn in its
+pictures (the bottoms with the crop top, so the hoodie doesn't hide them).
 
 Colors also tint the materials' emissive color (VRoid's hair shine), and
 every material with a listed name (hair materials repeat per hairstyle).
 
 Paths are relative to `parts.json`; pictures are PNG, JPEG or WebP.
+
+**🧩 Parts** on an avatar with a parts set opens the parts viewer: the avatar
+(tap a piece to put it on, try the moves, swipe to turn it) beside a tab per
+group, a **🎨 Colors** tab and **🙈 Hidden pieces**. Grown-ups can:
+
+- rename pieces, groups and colors (an empty name goes back to the parts
+  set's own);
+- pick a group's **⭐ starting choice** (what kids wear until they pick);
+- **🙈 Hide** a piece: kids don't see it, and a kid wearing it goes back to
+  the starting choice (the starting choice can't be hidden: pick another
+  first). Hidden pieces can still be tried on in the viewer, and
+  **Bring back** gives them back to the kids;
+- take pictures: **📷** on a piece takes its picture from the way the
+  avatar is turned, **📷 Take all pictures** takes every piece's from the
+  front. Eyes and eyebrows close up, mouths by VRoid's mouth material, head
+  pieces down to the shoulders, clothes whole. The app's picture replaces
+  the parts set's one.
+
+These changes are kept apart from the parts set (`avatars.parts_edits`,
+pictures in `data/avatars/pictures/<id>/`), so **New parts** keeps them.
 
 ### Songs to brush to
 

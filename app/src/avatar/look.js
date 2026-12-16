@@ -13,13 +13,14 @@ import * as THREE from 'three';
 // - resting face slots: face shapes (morph targets) held all the time, like
 //   a smile, faded out while the avatar talks, blinks or looks happy.
 // A look is { colors: { skin: '#93644a', … }, slots: { iris: 'heart', … } };
-// anything missing is the parts set's default.
+// anything missing is the parts set's default, and so is a piece a grown-up
+// hid (hidden: true) unless { hidden: true } is asked for (the parts viewer).
 
 const outlineless = (name) => name.replace(/ \(Outline\)$/, '');
 const HEX = /^#[0-9a-f]{6}$/i;
 
 // The look with every color and slot filled in from the defaults.
-export function fullLook(parts, look) {
+export function fullLook(parts, look, { hidden = false } = {}) {
   const colors = {};
   const slots = {};
   for (const c of parts?.colors || []) {
@@ -28,7 +29,7 @@ export function fullLook(parts, look) {
   }
   for (const s of parts?.slots || []) {
     const v = look?.slots?.[s.id];
-    slots[s.id] = s.options.some((o) => o.id === v) ? v : s.default;
+    slots[s.id] = s.options.some((o) => o.id === v && (hidden || !o.hidden)) ? v : s.default;
   }
   return { colors, slots };
 }
@@ -143,9 +144,10 @@ export class AvatarLook {
     }
   }
 
-  // Puts a look on (only what changed since the last one).
-  async apply(look) {
-    const { colors, slots } = fullLook(this.parts, look);
+  // Puts a look on (only what changed since the last one). options.hidden:
+  // hidden pieces can be worn too.
+  async apply(look, options) {
+    const { colors, slots } = fullLook(this.parts, look, options);
     for (const c of this.parts.colors || []) {
       if (this.applied.colors[c.id] !== colors[c.id]) this.tint(c.materials, colors[c.id]);
     }

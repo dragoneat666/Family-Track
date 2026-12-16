@@ -1128,6 +1128,23 @@ input.line-text { font: inherit; padding: 4px 8px; }
 .creator-option { flex: none; width: 92px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border-radius: 14px; border: 3px solid transparent; background: var(--card, rgba(127, 127, 127, 0.14)); font-weight: 700; font-size: 0.85rem; color: inherit; }
 .creator-option img, .creator-noimg { width: 72px; height: 72px; border-radius: 10px; object-fit: cover; background: rgba(127, 127, 127, 0.2); display: flex; align-items: center; justify-content: center; font-size: 1.6rem; }
 .creator-option.active { border-color: var(--c, #3b82f6); }
+/* The parts viewer (Kids Setup -> Avatars -> Parts): the avatar beside the list on wide screens, above it (and staying put) on phones. */
+.parts-layout { display: grid; gap: 14px; align-items: start; }
+.parts-layout > * { min-width: 0; }
+.parts-title { flex: 1 1 10em; }
+@media (min-width: 900px) { .parts-layout { grid-template-columns: minmax(300px, 1fr) 1.3fr; } }
+.parts-stage-card { position: sticky; top: 0; z-index: 2; }
+.parts-stage-card .avatar-moves { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; padding: 2px 0; }
+.parts-stage-card .avatar-moves .btn { white-space: nowrap; }
+.avatar-stage.parts-stage { height: min(62vh, 560px); }
+@media (max-width: 899px) { .avatar-stage.parts-stage { height: 38vh; } .parts-stage-card > p { display: none; } }
+.parts-piece { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px; border-radius: 12px; border: 3px solid transparent; }
+.parts-piece.active { border-color: var(--c, #3b82f6); }
+.parts-thumb { flex: none; padding: 0; border: none; background: none; cursor: pointer; }
+.parts-thumb img, .parts-thumb .creator-noimg { width: 64px; height: 64px; border-radius: 10px; object-fit: cover; background: rgba(127, 127, 127, 0.2); display: flex; align-items: center; justify-content: center; font-size: 1.4rem; color: inherit; }
+.parts-buttons { gap: 6px; }
+.parts-swatches { display: grid; grid-template-columns: repeat(3, 18px); gap: 3px; flex: none; }
+.parts-swatches i { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(127, 127, 127, 0.4); }
 .creator-swatches { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .creator-swatch { width: 44px; height: 44px; border-radius: 50%; border: 3px solid rgba(127, 127, 127, 0.35); padding: 0; }
 .creator-swatch.active { border-color: var(--c, #3b82f6); box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.35); }

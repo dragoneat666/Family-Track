@@ -1,0 +1,244 @@
+import { useEffect, useRef, useState } from 'react';
+import { api } from '../../api.js';
+import AvatarStage, { builtInActions, partUrl } from '../../avatar/AvatarStage.jsx';
+import { AuthImg, sectionsOf } from '../../avatar/AvatarCreator.jsx';
+import { fullLook } from '../../avatar/look.js';
+
+// The parts viewer (Kids Setup -> Avatars -> 🧩 Parts): every choice in an
+// avatar's parts set, worn on the avatar when tapped. Grown-ups can rename
+// the choices, groups and colors, pick each group's starting choice, hide
+// pieces from kids (and bring them back from Hidden pieces), and have the
+// app take each piece's picture. The changes are kept on the server apart
+// from the parts set, so a new parts zip keeps them.
+const NO_MOVES = [];
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+// What to fit in a piece's picture (see AvatarScene.snapshot), and how much
+// room around it: eye and eyebrow pictures close up, mouths by VRoid's mouth
+// material (or where a mouth usually is), head pieces (hair, faces, hats:
+// the groups Make it mine shows close up) down to the shoulders, clothes
+// whole.
+const VROID_MOUTH = 'N00_000_00_FaceMouth_00_FACE';
+function framesFor(slot, option, focus) {
+  if (slot.kind === 'texture') return [[{ materials: [slot.material] }, 1.25]];
+  if (slot.kind === 'restingFace') return [[{ materials: [VROID_MOUTH] }, 1.4], ['mouth', 1]];
+  return option.node ? [[{ nodes: [option.node], head: focus === 'face' }, 1.25]] : [];
+}
+
+const KIND_TEXT = {
+  show: 'Pieces of the avatar: one of them is shown at a time.',
+  texture: 'Pictures put on the avatar (eyes, eyebrows).',
+  restingFace: 'How its face rests.'
+};
+
+export default function AvatarParts({ avatar, call, error, setError, onData, onClose }) {
+  const parts = avatar.parts;
+  const sections = sectionsOf(parts);
+  const [tab, setTab] = useState(parts.slots[0]?.id || 'colors');
+  const [look, setLook] = useState(() => fullLook(parts, {}, { hidden: true }));
+  const [renaming, setRenaming] = useState(null); // { key, body, name, fileLabel }
+  const [busy, setBusy] = useState(null); // what it's doing, e.g. 'Taking pictures… 3 of 30'
+  const sceneRef = useRef(null);
+  const stopRef = useRef(false);
+  const topRef = useRef(null);
+  useEffect(() => { topRef.current?.scrollIntoView({ block: 'start' }); }, []);
+
+  const slot = parts.slots.find((s) => s.id === tab);
+  const focus = slot ? sections.find((s) => s.slot?.id === slot.id)?.focus || 'face' : 'body';
+  const hidden = parts.slots.flatMap((s) => s.options.filter((o) => o.hidden).map((o) => ({ slot: s, option: o })));
+
+  async function edit(body) {
+    const d = await call(() => api.put(`/api/avatars/${avatar.id}/parts/edit`, body));
+    if (d) onData(d);
+    return d;
+  }
+
+  async function rename(e) {
+    e.preventDefault();
+    if (await edit({ ...renaming.body, label: renaming.name.trim() })) setRenaming(null);
+  }
+
+  const wear = (s, o) => setLook((l) => ({ ...l, slots: { ...l.slots, [s.id]: o.id } }));
+
+  // Puts the piece on (with what its group's pictures are taken with), takes
+  // its picture and saves it. False if there's nothing of it to see.
+  async function picture(s, o, turn = 0) {
+    const scene = sceneRef.current;
+    if (!scene?.vrm) return false;
+    const frames = framesFor(s, o, sections.find((x) => x.slot?.id === s.id)?.focus);
+    if (!frames.length) return false;
+    const want = fullLook(parts, { colors: look.colors, slots: { ...look.slots, ...(s.previewWith || {}), [s.id]: o.id } }, { hidden: true });
+    setLook(want);
+    await scene.setLook(parts, want, (p) => partUrl(avatar, p), api.authHeaders(), { hidden: true });
+    await wait(300); // swinging hair and clothes settle
+    let blob = null;
+    for (const [frame, margin] of frames) {
+      blob = await scene.snapshot(frame, { turn, margin });
+      if (blob) break;
+    }
+    if (!blob) return false;
+    const form = new FormData();
+    form.append('slot', s.id);
+    form.append('option', o.id);
+    form.append('picture', blob, 'picture.png');
+    const d = await call(() => api.upload('POST', `/api/avatars/${avatar.id}/parts/picture`, form));
+    if (d) onData(d);
+    return !!d;
+  }
+
+  async function takeOne(s, o) {
+    setBusy('Taking its picture…');
+    const ok = await picture(s, o, sceneRef.current?.userTurn || 0);
+    setBusy(null);
+    if (!ok) setError(`Nothing of ${o.label} to take a picture of`);
+  }
+
+  async function takeAll() {
+    const before = look;
+    const all = parts.slots.flatMap((s) => s.options.map((o) => [s, o]));
+    const missed = [];
+    stopRef.current = false;
+    for (let i = 0; i < all.length && !stopRef.current; i++) {
+      setBusy(`Taking pictures… ${i + 1} of ${all.length}`);
+      if (!(await picture(...all[i]))) missed.push(all[i][1].label);
+    }
+    setBusy(null);
+    setLook(before);
+    if (missed.length) setError(`No picture for: ${missed.join(', ')} (nothing of it to see)`);
+  }
+
+  const renameForm = (key) => renaming?.key === key && (
+    <form className="row wrap grow" onSubmit={rename}>
+      <input autoFocus value={renaming.name} maxLength={40} placeholder={renaming.fileLabel}
+        onChange={(e) => setRenaming({ ...renaming, name: e.target.value })} />
+      <button className="btn primary small">Save</button>
+      <button type="button" className="btn small" onClick={() => setRenaming(null)}>Cancel</button>
+      <span className="muted small">Empty: the parts set’s own name{renaming.fileLabel ? ` (${renaming.fileLabel})` : ''}</span>
+    </form>
+  );
+  const startRename = (key, body, x) => setRenaming({ key, body, name: x.label, fileLabel: x.fileLabel || x.label });
+  const was = (x) => x.fileLabel && <span className="muted small"> · was {x.fileLabel}</span>;
+  const thumb = (o) => (o.thumb ? <AuthImg src={partUrl(avatar, o.thumb)} alt="" /> : <span className="creator-noimg">{o.label[0]}</span>);
+
+  function piece(s, o, { inHidden = false } = {}) {
+    const key = `o-${s.id}-${o.id}`;
+    const starting = s.default === o.id;
+    return (
+      <div key={key} className={`parts-piece${look.slots[s.id] === o.id ? ' active' : ''}`}>
+        <button className="parts-thumb" title="Put it on" onClick={() => wear(s, o)}>{thumb(o)}</button>
+        {renameForm(key) || (
+          <>
+            <span className="grow">
+              <b>{o.label}</b>{was(o)}
+              {inHidden && <span className="muted small"> · in {s.label}</span>}
+              {starting && <><br /><span className="small">⭐ Starting choice</span></>}
+            </span>
+            <span className="row wrap parts-buttons">
+              <button className="btn small" onClick={() => startRename(key, { slot: s.id, option: o.id }, o)}>Rename</button>
+              {!starting && !o.hidden && <button className="btn small" onClick={() => edit({ slot: s.id, default: o.id })}>⭐ Make starting</button>}
+              <button className="btn small" disabled={!!busy} title="Take its picture from the way the avatar is turned" onClick={() => takeOne(s, o)}>📷</button>
+              {o.hidden
+                ? <button className="btn small primary" onClick={() => edit({ slot: s.id, option: o.id, hidden: false })}>Bring back</button>
+                : !starting && <button className="btn small" onClick={() => edit({ slot: s.id, option: o.id, hidden: true })}>🙈 Hide</button>}
+            </span>
+          </>
+        )}
+      </div>
+    );
+  }
+
+  function goesWith(c) {
+    if (c.onlyWith) {
+      const s = parts.slots.find((x) => x.id === c.onlyWith.slot);
+      return `With ${s?.label || c.onlyWith.slot}: ${s?.options.find((o) => o.id === c.onlyWith.option)?.label || c.onlyWith.option}`;
+    }
+    const s = parts.slots.find((x) => x.preview === c.id);
+    return s ? `With ${s.label}` : 'Its own tab';
+  }
+
+  return (
+    <div className="stack" ref={topRef}>
+      <div className="row wrap">
+        <button data-back className="btn" onClick={onClose}>← Back</button>
+        <h3 className="grow parts-title">🧩 {avatar.name}: parts</h3>
+        <button className="btn" onClick={takeAll} disabled={!!busy}>📷 Take all pictures</button>
+      </div>
+      {error && <p className="error">{error}</p>}
+      {busy && (
+        <div className="card row">
+          <span className="grow">{busy}</span>
+          {busy.startsWith('Taking pictures') && <button className="btn small" onClick={() => { stopRef.current = true; }}>Stop</button>}
+        </div>
+      )}
+      <div className="parts-layout">
+        <section className="card stack parts-stage-card">
+          <AvatarStage avatar={avatar} moves={NO_MOVES} look={look} auto={false} focus={focus} allowHidden sceneRef={sceneRef}
+            className="avatar-preview parts-stage" />
+          <div className="avatar-moves">
+            {builtInActions().map(([key, label]) => (
+              <button key={key} className="btn small" onClick={() => sceneRef.current?.play(key)}>{label}</button>
+            ))}
+          </div>
+          <p className="muted small">Tap a piece to put it on; try the moves to check nothing pokes through.
+            Swipe the avatar to turn it: a piece’s 📷 takes its picture from that side.</p>
+        </section>
+
+        <div className="stack">
+          <div className="creator-tabs">
+            {parts.slots.map((s) => (
+              <button key={s.id} className={`btn${tab === s.id ? ' primary' : ''}`} onClick={() => setTab(s.id)}>{s.label}</button>
+            ))}
+            <button className={`btn${tab === 'colors' ? ' primary' : ''}`} onClick={() => setTab('colors')}>🎨 Colors</button>
+            <button className={`btn${tab === 'hidden' ? ' primary' : ''}`} onClick={() => setTab('hidden')}>🙈 Hidden pieces ({hidden.length})</button>
+          </div>
+
+          {slot && (
+            <section className="card stack">
+              <div className="row wrap">
+                {renameForm(`s-${slot.id}`) || (
+                  <>
+                    <span className="grow"><b>{slot.label}</b>{was(slot)}<br /><span className="muted small">{KIND_TEXT[slot.kind]}</span></span>
+                    <button className="btn small" onClick={() => startRename(`s-${slot.id}`, { slot: slot.id }, slot)}>Rename group</button>
+                  </>
+                )}
+              </div>
+              {slot.options.filter((o) => !o.hidden).map((o) => piece(slot, o))}
+              {slot.options.some((o) => o.hidden) && (
+                <p className="muted small">{slot.options.filter((o) => o.hidden).length} hidden: see 🙈 Hidden pieces.</p>
+              )}
+            </section>
+          )}
+
+          {tab === 'colors' && (
+            <section className="card stack">
+              <p className="muted small">Colors kids can pick. They show up with the group they go with in Make it mine.</p>
+              {parts.colors.map((c) => {
+                const key = `c-${c.id}`;
+                return (
+                  <div key={key} className="parts-piece">
+                    <span className="parts-swatches">{c.swatches.slice(0, 9).map((hex) => <i key={hex} style={{ background: hex }} />)}</span>
+                    {renameForm(key) || (
+                      <>
+                        <span className="grow"><b>{c.label}</b>{was(c)}<br /><span className="muted small">{goesWith(c)}</span></span>
+                        <button className="btn small" onClick={() => startRename(key, { color: c.id }, c)}>Rename</button>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </section>
+          )}
+
+          {tab === 'hidden' && (
+            <section className="card stack">
+              <p className="muted small">Kids don’t see hidden pieces, and anyone wearing one goes back to its group’s starting choice.
+                Tap one to put it on here; <b>Bring back</b> gives it back to the kids.</p>
+              {!hidden.length && <p className="muted">Nothing hidden.</p>}
+              {hidden.map(({ slot: s, option: o }) => piece(s, o, { inHidden: true }))}
+            </section>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
