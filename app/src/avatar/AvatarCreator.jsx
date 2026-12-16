@@ -93,9 +93,10 @@ function sectionsOf(parts) {
     out.push({ key: `c-${c.id}`, label: c.label, colors: [c], focus: c.id === 'skin' ? 'body' : 'face' });
   }
   for (const s of parts.slots) {
-    // Clothes (slots with their own colors) are seen whole; the rest up close.
+    // The slot's own focus if it has one; else clothes (slots with their
+    // own colors) are seen whole and the rest up close.
     const clothes = parts.colors.some((c) => c.onlyWith?.slot === s.id);
-    out.push({ key: `s-${s.id}`, label: s.label, slot: s, colors: paired(s), focus: clothes ? 'body' : 'face' });
+    out.push({ key: `s-${s.id}`, label: s.label, slot: s, colors: paired(s), focus: s.focus || (clothes ? 'body' : 'face') });
   }
   return out;
 }

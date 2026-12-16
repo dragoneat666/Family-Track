@@ -7,7 +7,8 @@ import * as THREE from 'three';
 //   only darken, and every material with a listed name gets it (hair
 //   materials repeat once per hairstyle);
 // - show slots: one part of the avatar shown, the others hidden (hairstyles,
-//   each a group node in the file);
+//   clothes, each a group node in the file), and spring bone collider groups
+//   named on an option (colliderGroups) only pushing while it's picked;
 // - texture slots: another picture on one material (eye and eyebrow styles);
 // - resting face slots: face shapes (morph targets) held all the time, like
 //   a smile, faded out while the avatar talks, blinks or looks happy.
@@ -53,7 +54,25 @@ export class AvatarLook {
       }
       if (o.morphTargetDictionary && Object.keys(o.morphTargetDictionary).some((n) => n.startsWith('Fcl_'))) this.faces.push(o);
     });
+    // Each spring bone joint's collider groups as the file has them: a group
+    // named on a show option only pushes while that option is picked.
+    this.springGroups = new Map([...(vrm.springBoneManager?.joints || [])].map((j) => [j, j.colliderGroups]));
     this.applied = { colors: {}, slots: {} };
+  }
+
+  colliders(slots) {
+    const listed = new Set();
+    const active = new Set();
+    for (const s of this.parts?.slots || []) {
+      if (s.kind !== 'show') continue;
+      for (const o of s.options) {
+        for (const g of o.colliderGroups || []) {
+          listed.add(g);
+          if (slots && o.id === slots[s.id]) active.add(g);
+        }
+      }
+    }
+    for (const [j, all] of this.springGroups) j.colliderGroups = all.filter((g) => !listed.has(g.name) || active.has(g.name));
   }
 
   // Another parts set (re-uploaded): everything is put on again.
@@ -68,6 +87,7 @@ export class AvatarLook {
     }
     this.parts = parts;
     this.fileUrl = fileUrl;
+    this.colliders(null);
     this.applied = { colors: {}, slots: {} };
   }
 
@@ -141,6 +161,7 @@ export class AvatarLook {
         Object.assign(resting, opt?.restingFace || {});
       }
     }
+    this.colliders(slots);
     this.resting = resting;
     for (const n of Object.keys(resting)) this.touched.add(n);
     this.applied = { colors, slots };

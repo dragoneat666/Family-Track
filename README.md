@@ -347,8 +347,13 @@ checks it and says if a material it names isn't in the avatar. In
 - `slots` with `kind: "show"`: options with `node`, the name of a part of
   the avatar (a hairstyle's or a piece of clothing's group node, `Hair_<id>`,
   `Top_<id>`). The chosen one shows and the other options' parts hide. Kids'
-  looks keep only the option id. A slot with `onlyWith` colors (clothes)
-  shows the whole avatar in the creator; other slots show the face.
+  looks keep only the option id. An option's `colliderGroups` (names of
+  the file's spring bone collider groups, like the hoodie's hood) only push
+  swinging hair while that option is picked.
+
+Any slot can have `focus: "face"` or `"body"`: what the creator shows on its
+tab (the face close up, or the whole avatar). Without it, a slot with
+`onlyWith` colors (clothes) shows the whole avatar and other slots the face.
 
 Colors also tint the materials' emissive color (VRoid's hair shine), and
 every material with a listed name (hair materials repeat per hairstyle).

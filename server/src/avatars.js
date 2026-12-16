@@ -164,6 +164,10 @@ function cleanParts(raw, files) {
         // No node: this option shows none of them.
         const node = text(o.node, 100);
         if (node) opt.node = node;
+        // Spring bone collider groups that only push while this option is
+        // picked (the hoodie's hood, which the braid lies on).
+        const groups = (Array.isArray(o.colliderGroups) ? o.colliderGroups : []).map((g) => text(g, 100)).filter(Boolean).slice(0, 20);
+        if (groups.length) opt.colliderGroups = [...new Set(groups)];
       } else {
         opt.restingFace = {};
         for (const [n, w] of Object.entries(o.restingFace || {}).slice(0, 20)) {
@@ -176,7 +180,9 @@ function cleanParts(raw, files) {
     const def = options.some((o) => o.id === s.default) ? s.default : options[0].id;
     // preview: the color that goes with this slot (eye style + eye color).
     const preview = ID.test(String(s.preview || '')) ? String(s.preview) : undefined;
-    return { id, label: label(s.label, id), kind: s.kind, ...(material ? { material } : {}), ...(preview ? { preview } : {}), default: def, options };
+    // focus: what the creator shows on this slot's tab, 'face' (close) or 'body'.
+    const focus = ['face', 'body'].includes(s.focus) ? s.focus : undefined;
+    return { id, label: label(s.label, id), kind: s.kind, ...(material ? { material } : {}), ...(preview ? { preview } : {}), ...(focus ? { focus } : {}), default: def, options };
   });
   for (const c of colors) {
     const s = c.onlyWith && slots.find((x) => x.id === c.onlyWith.slot);
@@ -189,9 +195,10 @@ function cleanParts(raw, files) {
 // Material and node names the parts set uses that the avatar's file doesn't have.
 function missingMaterials(avatarId, parts) {
   const gltf = glbJson(avatarFile(avatarId)) || {};
-  const have = new Set([...(gltf.materials || []), ...(gltf.nodes || [])].map((m) => m.name));
+  const springs = gltf.extensions?.VRMC_springBone?.colliderGroups || [];
+  const have = new Set([...(gltf.materials || []), ...(gltf.nodes || []), ...springs].map((m) => m.name));
   const want = [...parts.colors.flatMap((c) => c.materials), ...parts.slots.filter((s) => s.material).map((s) => s.material),
-    ...parts.slots.flatMap((s) => s.options.map((o) => o.node).filter(Boolean))];
+    ...parts.slots.flatMap((s) => s.options.flatMap((o) => [o.node, ...(o.colliderGroups || [])]).filter(Boolean))];
   return [...new Set(want.filter((m) => !have.has(m)))];
 }
 
