@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api.js';
 import AvatarStage, { builtInActions, partUrl } from '../../avatar/AvatarStage.jsx';
 import { AuthImg, sectionsOf } from '../../avatar/AvatarCreator.jsx';
-import { fullLook } from '../../avatar/look.js';
+import { fullLook, nodesOf } from '../../avatar/look.js';
 
 // The parts viewer (Kids Setup -> Avatars -> 🧩 Parts): every choice in an
 // avatar's parts set, worn on the avatar when tapped. Grown-ups can rename
@@ -22,7 +22,8 @@ const VROID_MOUTH = 'N00_000_00_FaceMouth_00_FACE';
 function framesFor(slot, option, focus) {
   if (slot.kind === 'texture') return [[{ materials: [slot.material] }, 1.25]];
   if (slot.kind === 'restingFace') return [[{ materials: [VROID_MOUTH] }, 1.4], ['mouth', 1]];
-  return option.node ? [[{ nodes: [option.node], head: focus === 'face' }, 1.25]] : [];
+  const nodes = nodesOf(option);
+  return nodes.length ? [[{ nodes, head: focus === 'face' }, 1.25]] : [];
 }
 
 const KIND_TEXT = {
@@ -39,6 +40,12 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
   const [renaming, setRenaming] = useState(null); // { key, body, name, fileLabel }
   const [busy, setBusy] = useState(null); // what it's doing, e.g. 'Taking pictures… 3 of 30'
   const sceneRef = useRef(null);
+  const [ruledOut, setRuledOut] = useState([]); // moves the pieces worn now rule out
+  const lookCheck = useRef(0);
+  function lookOn(scene) {
+    const n = ++lookCheck.current;
+    scene.ruledOut().then((list) => { if (n === lookCheck.current) setRuledOut(list); }).catch(() => {});
+  }
   const stopRef = useRef(false);
   const topRef = useRef(null);
   useEffect(() => { topRef.current?.scrollIntoView({ block: 'start' }); }, []);
@@ -60,14 +67,15 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
 
   const wear = (s, o) => setLook((l) => ({ ...l, slots: { ...l.slots, [s.id]: o.id } }));
 
-  // Puts the piece on (with what its group's pictures are taken with), takes
-  // its picture and saves it. False if there's nothing of it to see.
+  // Puts the piece on (with what its group's pictures are taken with, and
+  // what its own are), takes its picture and saves it. False if there's
+  // nothing of it to see.
   async function picture(s, o, turn = 0) {
     const scene = sceneRef.current;
     if (!scene?.vrm) return false;
     const frames = framesFor(s, o, sections.find((x) => x.slot?.id === s.id)?.focus);
     if (!frames.length) return false;
-    const want = fullLook(parts, { colors: look.colors, slots: { ...look.slots, ...(s.previewWith || {}), [s.id]: o.id } }, { hidden: true });
+    const want = fullLook(parts, { colors: look.colors, slots: { ...look.slots, ...(s.previewWith || {}), ...(o.previewWith || {}), [s.id]: o.id } }, { hidden: true });
     setLook(want);
     await scene.setLook(parts, want, (p) => partUrl(avatar, p), api.authHeaders(), { hidden: true });
     await wait(300); // swinging hair and clothes settle
@@ -173,12 +181,16 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
       <div className="parts-layout">
         <section className="card stack parts-stage-card">
           <AvatarStage avatar={avatar} moves={NO_MOVES} look={look} auto={false} focus={focus} allowHidden sceneRef={sceneRef}
-            className="avatar-preview parts-stage" />
+            onLook={lookOn} className="avatar-preview parts-stage" />
           <div className="avatar-moves">
-            {builtInActions().map(([key, label]) => (
+            {builtInActions().filter(([key]) => !ruledOut.includes(key)).map(([key, label]) => (
               <button key={key} className="btn small" onClick={() => sceneRef.current?.play(key)}>{label}</button>
             ))}
           </div>
+          {ruledOut.length > 0 && (
+            <p className="muted small">Not with what it’s wearing (an arm would go through it): {builtInActions()
+              .filter(([key]) => ruledOut.includes(key)).map(([, label]) => label).join(', ')}.</p>
+          )}
           <p className="muted small">Tap a piece to put it on; try the moves to check nothing pokes through.
             Swipe the avatar to turn it: a piece’s 📷 takes its picture from that side.</p>
         </section>

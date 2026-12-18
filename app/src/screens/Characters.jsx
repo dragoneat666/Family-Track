@@ -58,25 +58,28 @@ export function Characters({ profile, onExit, onOpen }) {
   const [credits, setCredits] = useState(null);
   const [price, setPrice] = useState(200);
   const [error, setError] = useState('');
+  const [puzzlesOnly, setPuzzlesOnly] = useState(false); // 3D characters turned off
   useEffect(() => {
     api.get(`/api/kids/${profile.id}/characters`).then((r) => {
       setList(r.characters);
       setCredits(r.credits ?? 0);
       setPrice(r.piecePrice ?? 1);
+      setPuzzlesOnly(r.buildCharacters === false);
     }).catch((e) => setError(e.message));
   }, [profile.id]);
+  const thing = puzzlesOnly ? 'puzzle' : 'character or background';
 
   return (
     <div className="kid-page" style={{ '--c': profile.color }}>
       <header className="kid-page-header">
         <button data-back className="btn" onClick={onExit}>← Back</button>
-        <h1>Characters</h1>
+        <h1>{puzzlesOnly ? 'Puzzles' : 'Characters'}</h1>
       </header>
       {error && <p className="error">{error}</p>}
       {!list && !error && <div className="spinner" />}
-      {credits >= price && <p className="credits-line">🪙 You have {creditWord(credits)}! Tap a character or background to unlock a piece ({creditWord(price)} each).</p>}
+      {credits >= price && <p className="credits-line">🪙 You have {creditWord(credits)}! Tap a {thing} to unlock a piece ({creditWord(price)} each).</p>}
       {credits != null && credits < price && <p className="muted">🪙 You have {creditWord(credits)}. A piece is {creditWord(price)}: brush your teeth and do your daily list to earn more.</p>}
-      {list?.length === 0 && <p className="muted">No characters yet. Ask a grown-up to add some!</p>}
+      {list?.length === 0 && <p className="muted">No {puzzlesOnly ? 'puzzles' : 'characters'} yet. Ask a grown-up to add some!</p>}
       <div className="char-grid">
         {list?.filter((c) => c.kind !== 'scene').map((c) => <Tile key={c.id} c={c} onOpen={onOpen} />)}
       </div>

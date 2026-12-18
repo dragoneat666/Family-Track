@@ -24,6 +24,15 @@ export default function CharactersTab({ onAuthLost, show }) {
   }
   useEffect(() => { load(); }, []);
 
+  // Whether kids see the 3D characters (build and dress up). Off: only
+  // picture puzzles show, and every kid's pieces are kept for later.
+  const [shown, setShown] = useState(null);
+  useEffect(() => { call(() => api.get('/api/settings')).then((s) => s && setShown(s.characters !== false)); }, []);
+  async function show3d(on) {
+    const s = await call(() => api.put('/api/parent/settings', { characters: on }));
+    if (s) setShown(s.characters !== false);
+  }
+
   // While anything is being processed, check back every few seconds.
   const busy = (list || []).some((c) => c.status === 'processing' || c.partner?.exercise?.status === 'processing' ||
     c.dances.some((d) => d.status === 'processing'));
@@ -63,6 +72,15 @@ export default function CharactersTab({ onAuthLost, show }) {
     <div className="stack">
       {error && <p className="error">{error}</p>}
       {uploading}
+      {shown != null && (
+        <label className="card inline check">
+          <input type="checkbox" checked={shown} onChange={(e) => show3d(e.target.checked)} />
+          <span><b>Kids can build and dress up characters</b><br />
+            <span className="muted small">{shown
+              ? 'Turn this off to hide them from the kids for now (picture puzzles still show).'
+              : 'Hidden from the kids: they only see picture puzzles. Their pieces are kept for when you turn this back on.'}</span></span>
+        </label>
+      )}
       <div className="char-grid">
         {(list || []).map((c) => (
           <button key={c.id} className="char-tile" onClick={() => setOpenId(c.id)}>

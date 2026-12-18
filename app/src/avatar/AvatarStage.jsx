@@ -16,7 +16,8 @@ export const builtInActions = () => Object.entries(ACTIONS).map(([key, a]) => [k
 // stage), in a kid's look (from its parts set). sceneRef gets the
 // AvatarScene, to make it do things. focus: 'face' to look closely at its face.
 // allowHidden: the look can have pieces a grown-up hid (the parts viewer).
-export default function AvatarStage({ avatar, moves, look, backdrop, auto = true, focus = 'body', allowHidden = false, sceneRef, className = '' }) {
+// onLook(scene): a look is on (after loading, and after each change).
+export default function AvatarStage({ avatar, moves, look, backdrop, auto = true, focus = 'body', allowHidden = false, sceneRef, onLook, className = '' }) {
   const holderRef = useRef(null);
   const ownRef = useRef(null);
   const [loading, setLoading] = useState(true);
@@ -35,6 +36,7 @@ export default function AvatarStage({ avatar, moves, look, backdrop, auto = true
         scene.setFocus(focusRef.current);
         if (avatar.parts) await scene.setLook(avatar.parts, lookRef.current, (p) => partUrl(avatar, p), api.authHeaders(), { hidden: allowHidden }).catch(() => {});
         setLoading(false);
+        if (!scene.destroyed) onLookRef.current?.(scene);
       })
       .catch((e) => {
         setError(e.message === 'Failed to fetch' ? "Can't reach the server" : `Couldn’t load the avatar: ${e.message}`);
@@ -51,9 +53,14 @@ export default function AvatarStage({ avatar, moves, look, backdrop, auto = true
   const lookRef = useRef(look);
   lookRef.current = look;
   const lookKey = JSON.stringify(look || {});
+  const onLookRef = useRef(onLook);
+  onLookRef.current = onLook;
   useEffect(() => {
     const scene = ownRef.current;
-    if (scene?.vrm && avatar?.parts) scene.setLook(avatar.parts, look, (p) => partUrl(avatar, p), api.authHeaders(), { hidden: allowHidden }).catch(() => {});
+    if (scene?.vrm && avatar?.parts) {
+      scene.setLook(avatar.parts, look, (p) => partUrl(avatar, p), api.authHeaders(), { hidden: allowHidden })
+        .then(() => { if (!scene.destroyed) onLookRef.current?.(scene); }).catch(() => {});
+    }
   }, [lookKey]);
 
   const focusRef = useRef(focus);
@@ -64,7 +71,10 @@ export default function AvatarStage({ avatar, moves, look, backdrop, auto = true
   const movesKey = (moves || []).map((m) => `${m.id}:${m.kind}`).join(',');
   useEffect(() => {
     const scene = ownRef.current;
-    if (scene?.vrm) scene.setMoves((moves || []).map((m) => ({ ...m, url: moveUrl(m) })), api.authHeaders());
+    if (scene?.vrm) {
+      scene.setMoves((moves || []).map((m) => ({ ...m, url: moveUrl(m) })), api.authHeaders());
+      onLookRef.current?.(scene);
+    }
   }, [movesKey]);
 
   useEffect(() => {

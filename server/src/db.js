@@ -773,6 +773,9 @@ const DEFAULT_SETTINGS = {
   piecePrice: 200,
   // 'low' | 'normal' | 'high' — how much movement counts as brushing.
   sensitivity: 'normal',
+  // The 3D characters kids build and dress up (picture puzzles always
+  // show). Off: kids don't see them, and their pieces are kept for later.
+  characters: true,
   showTrackingInfo: false
 };
 

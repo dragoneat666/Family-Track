@@ -27,6 +27,8 @@ const I = new THREE.Quaternion();
 // A material's name as the parts set has it (without what three-vrm or the
 // export added on the end).
 const baseName = (name) => (name || '').replace(/( \((Outline|Instance)\))+$/, '');
+// Each shoulder with its elbow and wrist bones (armLimit).
+const ARM_SIDES = [['leftShoulder', ['leftLowerArm', 'leftHand']], ['rightShoulder', ['rightLowerArm', 'rightHand']]];
 
 export class AvatarScene {
   // options: auto (random actions now and then, default true), onAction(label)
@@ -90,6 +92,7 @@ export class AvatarScene {
 
     this.moves = []; // { id, name, kind, url, source (once loaded) }
     this.idleMove = null;
+    this.fitted = new WeakMap(); // move -> { key, ok } (fits)
     this.action = null; // { label, duration, start, face, pose(t, p) }
     this.nextAction = between(5, 9);
     this.blink = { next: between(1.5, 4), at: -1 };
@@ -284,7 +287,8 @@ export class AvatarScene {
   }
 
   // Do something now: a built-in action's key ('wave', 'jump', …) or a
-  // move's id. Returns false if it couldn't.
+  // move's id. Returns false if it couldn't, or if what the avatar wears
+  // rules it out (fits).
   async play(what) {
     if (!this.vrm) return false;
     let src = ACTIONS[what];
@@ -298,17 +302,45 @@ export class AvatarScene {
       }
       if (!src || this.destroyed) return false;
     }
+    if (!this.fits(src)) return false;
     this.action = { ...src, start: this.t };
     this.nextAction = this.t + src.duration + between(8, 18);
     this.onAction?.(src.label);
     return true;
   }
 
-  // Something at random: the built-in actions, and the added action and dance moves.
+  // Whether a built-in action or move can play with what the avatar wears
+  // now (undefined: an added move not loaded yet, so not known).
+  canPlay(what) {
+    if (ACTIONS[what]) return this.fits(ACTIONS[what]);
+    const move = this.moves.find((m) => m.id === what);
+    if (!move || move.source === null) return false;
+    return move.source === undefined ? undefined : this.fits(move.source);
+  }
+
+  // The built-in actions (keys) and added moves (ids) that what the avatar
+  // wears now rules out. Added moves are loaded to try them, only while
+  // something limits the moves.
+  async ruledOut() {
+    if (!this.appearance?.armLimits?.length) return [];
+    const out = Object.keys(ACTIONS).filter((k) => !this.fits(ACTIONS[k]));
+    for (const m of this.moves.filter((x) => x.kind !== 'idle')) {
+      const src = await this.loadMove(m).catch(() => null);
+      if (src && !this.fits(src)) out.push(m.id);
+    }
+    return out;
+  }
+
+  // Something at random: the built-in actions, and the added action and
+  // dance moves, leaving out the ones ruled out now.
   playRandom() {
-    const options = [...Object.keys(ACTIONS), ...this.moves.filter((m) => m.kind !== 'idle' && m.source !== null).map((m) => m.id)];
+    const options = [...Object.keys(ACTIONS), ...this.moves.filter((m) => m.kind !== 'idle').map((m) => m.id)]
+      .filter((o) => this.canPlay(o) !== false);
     const last = this.lastRandom;
-    const pick = options.filter((o) => o !== last);
+    const pick = options.length > 1 ? options.filter((o) => o !== last) : options;
+    // If this one can't play after all, another try in a moment.
+    this.nextAction = this.t + 1;
+    if (!pick.length) return Promise.resolve(false);
     const choice = pick[Math.floor(Math.random() * pick.length)];
     this.lastRandom = choice;
     return this.play(choice);
@@ -362,6 +394,93 @@ export class AvatarScene {
     return p;
   }
 
+  // Standing about at time t: an added idle move, or the built-in one.
+  basePose(t, idle) {
+    const base = newPose();
+    if (idle) {
+      idle.pose((t - idle.start) % idle.duration, base);
+    } else {
+      idlePose(t, base, this.look.now);
+      this.toModel(base);
+    }
+    return base;
+  }
+
+  // An action at `at` seconds in, on top of standing about, faded in and out.
+  blend(base, a, at) {
+    const w = ease(Math.min(at / FADE_IN, (a.duration - at) / FADE_OUT, 1));
+    const top = newPose();
+    a.pose(at, top);
+    if (!a.model) this.toModel(top);
+    const pose = newPose();
+    for (const bone of new Set([...base.rot.keys(), ...top.rot.keys()])) {
+      const from = base.rot.get(bone) || I;
+      const to = top.rot.get(bone) || from;
+      pose.rot.set(bone, from.clone().slerp(to, w));
+    }
+    pose.hips.copy(base.hips).lerp(top.hips, w);
+    return { pose, yaw: top.yaw, w };
+  }
+
+  putOn(pose) {
+    for (const [name, node] of this.bones) node.quaternion.copy(pose.rot.get(name) || I);
+    this.bones.get('hips').position.copy(this.hipsRest).addScaledVector(pose.hips, this.hipsHeight);
+  }
+
+  // The added idle move, unless the pieces worn now rule it out.
+  standing() {
+    return this.idleMove && this.fits(this.idleMove, true) ? this.idleMove : null;
+  }
+
+  // Whether a move keeps the arms clear of the pieces fixed on the shoulders
+  // that the avatar wears now (an option's armLimit, like the diamond
+  // chest's shoulder boxes). Every frame of it is tried, as it would play:
+  // standing about underneath, faded in and out. Worked out once per move
+  // and look.
+  fits(src, idle = false) {
+    const limits = this.appearance?.armLimits;
+    if (!limits?.length || !src || !this.bones) return true;
+    const key = JSON.stringify(limits);
+    const known = this.fitted.get(src);
+    if (known?.key === key) return known.ok;
+    const under = idle ? null : this.standing();
+    let ok = true;
+    for (let at = 0; ok && at < src.duration; at += 1 / 30) {
+      let pose;
+      if (idle) {
+        pose = newPose();
+        src.pose(at, pose);
+      } else {
+        pose = this.blend(this.basePose(at, under), src, at).pose;
+      }
+      this.putOn(pose);
+      ok = limits.every((l) => this.armsClear(l));
+    }
+    // (The next frame puts its own pose on.)
+    this.fitted.set(src, { key, ok });
+    return ok;
+  }
+
+  // The bones as they're posed now against one armLimit: per side, the
+  // elbow and wrist in the shoulder bone's space (+y up, +z forward).
+  armsClear(limit) {
+    for (const [side, [elbow, wrist]] of ARM_SIDES) {
+      const l = limit[side];
+      const shoulder = this.bones.get(side);
+      if (!l || !shoulder || !this.bones.get(elbow) || !this.bones.get(wrist)) continue;
+      const at = (bone) => {
+        const p = shoulder.worldToLocal(this.bones.get(bone).getWorldPosition(new THREE.Vector3()));
+        if (this.vrm0) { p.x = -p.x; p.z = -p.z; }
+        return p;
+      };
+      const e = at(elbow);
+      const w = at(wrist);
+      const inBox = (p) => l.maxY != null && p.y > l.maxY && (l.unlessZ == null || p.z < l.unlessZ);
+      if (inBox(e) || inBox(w) || (l.elbowMaxY != null && e.y > l.elbowMaxY)) return false;
+    }
+    return true;
+  }
+
   frame() {
     const dt = Math.min(this.clock.getDelta(), 0.1);
     this.t += dt;
@@ -379,16 +498,8 @@ export class AvatarScene {
     }
     this.look.now += (this.look.to - this.look.now) * Math.min(1, dt * 2.5);
 
-    // Standing about underneath.
-    const base = newPose();
-    if (this.idleMove) {
-      this.idleMove.pose((t - this.idleMove.start) % this.idleMove.duration, base);
-    } else {
-      idlePose(t, base, this.look.now);
-      this.toModel(base);
-    }
-
-    // An action on top, faded in and out.
+    // Standing about underneath, an action on top, faded in and out.
+    const base = this.basePose(t, this.standing());
     let pose = base;
     let yaw = 0;
     let happy = 0;
@@ -398,26 +509,16 @@ export class AvatarScene {
       if (at >= a.duration) {
         this.action = null;
       } else {
-        const w = ease(Math.min(at / FADE_IN, (a.duration - at) / FADE_OUT, 1));
-        const top = newPose();
-        a.pose(at, top);
-        if (!a.model) this.toModel(top);
-        yaw = top.yaw;
-        if (a.face === 'happy') happy = w;
-        pose = newPose();
-        for (const bone of new Set([...base.rot.keys(), ...top.rot.keys()])) {
-          const from = base.rot.get(bone) || I;
-          const to = top.rot.get(bone) || from;
-          pose.rot.set(bone, from.clone().slerp(to, w));
-        }
-        pose.hips.copy(base.hips).lerp(top.hips, w);
+        const b = this.blend(base, a, at);
+        pose = b.pose;
+        yaw = b.yaw;
+        if (a.face === 'happy') happy = b.w;
       }
     } else if (this.auto && t > this.nextAction) {
       this.playRandom();
     }
 
-    for (const [name, node] of this.bones) node.quaternion.copy(pose.rot.get(name) || I);
-    this.bones.get('hips').position.copy(this.hipsRest).addScaledVector(pose.hips, this.hipsHeight);
+    this.putOn(pose);
     this.holder.rotation.y = this.userTurn + yaw;
 
     // Blinking, and smiling while it does something fun.

@@ -223,6 +223,12 @@ one on the home screen (and whose group the brushing songs come from);
 unlocking a piece of one does that too. Grown-ups can still set a kid's
 character in Settings → Accounts.
 
+**Kids can build and dress up characters** (at the top of Kids Setup →
+Characters) turns the 3D characters off for a while: kids then see only the
+picture puzzles (the home button says **Puzzles**), and can't open, pick or
+unlock a Build or Dress up character. Their pieces and the one they were on
+are kept for when it's turned back on.
+
 ### Credits: the daily list
 
 Kids earn **credits** 🪙 from a **daily list**: brushing in the morning and
@@ -349,13 +355,27 @@ checks it and says if a material it names isn't in the avatar. In
   `Top_<id>`). The chosen one shows and the other options' parts hide. Kids'
   looks keep only the option id. An option's `colliderGroups` (names of
   the file's spring bone collider groups, like the hoodie's hood) only push
-  swinging hair while that option is picked.
+  swinging hair while that option is picked. `nodes: [names]` shows several
+  parts together (`node` is the first); a part two options name stays on
+  when switching between them, and a part inside another option's part shows
+  only while both are picked (sleeves under armor arms).
+- A show option's `armLimit: { leftShoulder: { maxY, unlessZ, elbowMaxY },
+  rightShoulder: {…} }` rules out moves while it's worn (pieces fixed on the
+  shoulders, like a chest armor's shoulder boxes). Every frame of a move is
+  tried as it would play: with the elbow and wrist in the normalized
+  shoulder bone's space (meters, +y up, +z forward), an elbow or wrist above
+  `maxY` (unless further forward than `unlessZ`), or an elbow above
+  `elbowMaxY`, rules the move out. Those moves don't play (random ones are
+  picked from the rest), their buttons are hidden on the kid's avatar
+  screen (the parts viewer lists them), and an added idle move that fails
+  gives way to the built-in standing about.
 
 Any slot can have `focus: "face"` or `"body"`: what the creator shows on its
 tab (the face close up, or the whole avatar). Without it, a slot with
 `onlyWith` colors (clothes) shows the whole avatar and other slots the face.
 A slot's `previewWith: { slot: option }` names other choices worn in its
-pictures (the bottoms with the crop top, so the hoodie doesn't hide them).
+pictures (the bottoms with the crop top, so the hoodie doesn't hide them);
+an option's own `previewWith` goes on top for that option's picture.
 
 Colors also tint the materials' emissive color (VRoid's hair shine), and
 every material with a listed name (hair materials repeat per hairstyle).

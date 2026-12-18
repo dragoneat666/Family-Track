@@ -15,9 +15,14 @@ import * as THREE from 'three';
 // A look is { colors: { skin: '#93644a', … }, slots: { iris: 'heart', … } };
 // anything missing is the parts set's default, and so is a piece a grown-up
 // hid (hidden: true) unless { hidden: true } is asked for (the parts viewer).
+// A show option may name several parts (nodes) and an armLimit: the moves
+// it rules out while worn (see avatarScene.js).
 
 const outlineless = (name) => name.replace(/ \(Outline\)$/, '');
 const HEX = /^#[0-9a-f]{6}$/i;
+
+// The parts of the avatar a show option shows (none: an empty list).
+export const nodesOf = (option) => option?.nodes || (option?.node ? [option.node] : []);
 
 // The look with every color and slot filled in from the defaults.
 export function fullLook(parts, look, { hidden = false } = {}) {
@@ -82,8 +87,10 @@ export class AvatarLook {
     for (const s of this.parts?.slots || []) {
       if (s.kind !== 'show') continue;
       for (const o of s.options) {
-        const node = o.node ? this.vrm.scene.getObjectByName(o.node) : null;
-        if (node) node.visible = true;
+        for (const n of nodesOf(o)) {
+          const node = this.vrm.scene.getObjectByName(n);
+          if (node) node.visible = true;
+        }
       }
     }
     this.parts = parts;
@@ -107,12 +114,15 @@ export class AvatarLook {
     }
   }
 
-  // Show the chosen option's node, hide the other options' nodes. A name
-  // is needed: getObjectByName('') would find the avatar itself.
+  // Show the chosen option's parts, hide the ones only other options name.
+  // A name is needed: getObjectByName('') would find the avatar itself.
   show(slot, chosen) {
+    const on = new Set(nodesOf(slot.options.find((o) => o.id === chosen)));
     for (const o of slot.options) {
-      const node = o.node ? this.vrm.scene.getObjectByName(o.node) : null;
-      if (node) node.visible = o.id === chosen;
+      for (const n of nodesOf(o)) {
+        const node = this.vrm.scene.getObjectByName(n);
+        if (node) node.visible = on.has(n);
+      }
     }
   }
 
@@ -164,6 +174,9 @@ export class AvatarLook {
       }
     }
     this.colliders(slots);
+    // The moves the pieces worn now rule out (the diamond chest's shoulder boxes).
+    this.armLimits = (this.parts.slots || []).filter((s) => s.kind === 'show')
+      .map((s) => s.options.find((o) => o.id === slots[s.id])?.armLimit).filter(Boolean);
     this.resting = resting;
     for (const n of Object.keys(resting)) this.touched.add(n);
     this.applied = { colors, slots };

@@ -197,12 +197,18 @@ app.use('/api/kids/:id', (req, res, next) => {
   res.status(403).json({ error: "That's someone else's" });
 });
 
-function activeCharacter(profileId) {
-  return db.prepare(`
+// The character a kid is working on. Not one of the 3D characters while a
+// grown-up has them turned off (settings.characters), unless { hidden: true }.
+function activeCharacter(profileId, { hidden = false } = {}) {
+  const c = db.prepare(`
     SELECT c.*, pc.started_at FROM profile_characters pc
     JOIN characters c ON c.id = pc.character_id
     WHERE pc.profile_id = ? AND pc.active = 1`).get(profileId);
+  return c && (hidden || !turnedOff(c)) ? c : undefined;
 }
+
+// A 3D character (built or dressed up) while they're turned off for kids.
+const turnedOff = (c, settings = getSettings()) => !settings.characters && (c.kind === 'build' || c.kind === 'dress' || !c.kind);
 
 const PUZZLE_LEVELS = ['easy', 'medium', 'hard'];
 
@@ -218,7 +224,9 @@ function kidState(profileId) {
   const streak = streakInfo(profileId);
   const credits = creditsOf(profileId);
   const nextCreditAt = profile.isTest ? null : nextCreditTime(profileId);
-  const base = { profile, brushedToday, brushesToday, puzzleLevel, background, streak, credits, nextCreditAt, piecePrice: getSettings().piecePrice, todayList: todayProgress(profileId), week: weekFor(profileId), hasAvatar: hasAvatars() };
+  const settings = getSettings();
+  // buildCharacters: whether the 3D characters show (else only picture puzzles).
+  const base = { profile, brushedToday, brushesToday, puzzleLevel, background, streak, credits, nextCreditAt, piecePrice: settings.piecePrice, todayList: todayProgress(profileId), week: weekFor(profileId), hasAvatar: hasAvatars(), buildCharacters: settings.characters };
   if (!c || c.status !== 'ready') {
     return { ...base, character: c ? { id: c.id, name: c.name, status: c.status } : null };
   }
@@ -274,13 +282,14 @@ function kidCharacter(profileId, c, isTest = !!profileRow(profileId).is_test) {
   };
 }
 
-// Every character a kid can build or dress up (not exercise-only partners).
-const pickable = (c) => c && c.status === 'ready' && c.kind !== 'partner';
+// Every character a kid can build or dress up (not exercise-only partners,
+// nor the 3D ones while they're turned off).
+const pickable = (c) => c && c.status === 'ready' && c.kind !== 'partner' && !turnedOff(c);
 
 // Make a character the one a kid's brushing earns pieces for. Their pieces on
 // every character are kept, so they can switch back and carry on.
 function setActiveCharacter(profileId, characterId) {
-  const current = activeCharacter(profileId);
+  const current = activeCharacter(profileId, { hidden: true });
   if (current?.id === characterId) return;
   db.transaction(() => {
     db.prepare('UPDATE profile_characters SET active = 0 WHERE profile_id = ?').run(profileId);
@@ -296,7 +305,8 @@ app.get('/api/kids/:id/characters', (req, res) => {
   const profileId = profileRow(Number(req.params.id)).id;
   const activeId = activeCharacter(profileId)?.id ?? null;
   const rows = db.prepare('SELECT * FROM characters ORDER BY id').all().filter(pickable);
-  res.json({ activeId, credits: creditsOf(profileId), piecePrice: getSettings().piecePrice, characters: rows.map((c) => ({ ...kidCharacter(profileId, c), active: c.id === activeId })) });
+  const settings = getSettings();
+  res.json({ activeId, credits: creditsOf(profileId), piecePrice: settings.piecePrice, buildCharacters: settings.characters, characters: rows.map((c) => ({ ...kidCharacter(profileId, c), active: c.id === activeId })) });
 });
 
 app.get('/api/kids/:id/characters/:characterId', (req, res) => {
@@ -719,6 +729,7 @@ parent.put('/settings', (req, res) => {
   if (b.piecePrice != null) patch.piecePrice = clampInt(b.piecePrice, 1, 100000);
   if (['low', 'normal', 'high'].includes(b.sensitivity)) patch.sensitivity = b.sensitivity;
   if (b.showTrackingInfo != null) patch.showTrackingInfo = !!b.showTrackingInfo;
+  if (b.characters != null) patch.characters = !!b.characters;
   res.json(setSettings(patch));
 });
 const clampInt = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(v) || lo)));
@@ -728,7 +739,7 @@ const clampInt = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(v) |
 parent.get('/profiles', (req, res) => {
   const rows = db.prepare('SELECT * FROM profiles WHERE is_test = 0 ORDER BY is_parent DESC, sort, id').all();
   res.json(rows.map((p) => {
-    const c = activeCharacter(p.id);
+    const c = activeCharacter(p.id, { hidden: true });
     return { ...toProfile(p), characterId: c?.id ?? null, isMe: p.id === req.account.id, brushTuning: brushTuning(p) };
   }));
 });

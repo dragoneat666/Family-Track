@@ -136,6 +136,31 @@ function cleanParts(raw, files) {
     if (!PICTURE.test(clean) || clean.split('/').includes('..') || !files.has(clean)) throw bad(`${where}: picture ${p} isn’t in the zip`);
     return clean;
   };
+  // previewWith: other choices worn in a picture ({ top: 'crop-top' }).
+  const withChoices = (w) => {
+    const out = {};
+    for (const [k, v] of Object.entries(w && typeof w === 'object' ? w : {}).slice(0, 20)) {
+      if (ID.test(k) && ID.test(String(v))) out[k] = String(v);
+    }
+    return Object.keys(out).length ? out : undefined;
+  };
+  // armLimit: moves that would put an arm through a piece fixed on the
+  // shoulders (a chest armor's shoulder boxes) don't play while it's worn.
+  // Per side, in meters in the shoulder bone's space: an elbow or wrist
+  // higher than maxY (unless further forward than unlessZ), or an elbow
+  // higher than elbowMaxY, is in the way.
+  const armLimit = (a) => {
+    const out = {};
+    for (const side of ['leftShoulder', 'rightShoulder']) {
+      const limit = {};
+      for (const k of ['maxY', 'unlessZ', 'elbowMaxY']) {
+        const v = a?.[side]?.[k];
+        if (typeof v === 'number' && Number.isFinite(v)) limit[k] = Math.min(5, Math.max(-5, v));
+      }
+      if ('maxY' in limit || 'elbowMaxY' in limit) out[side] = limit;
+    }
+    return Object.keys(out).length ? out : undefined;
+  };
   const seen = new Set();
   const uniqueId = (id, where) => {
     if (!ID.test(String(id || ''))) throw bad(`${where}: needs an id (letters, numbers, - or _)`);
@@ -167,9 +192,16 @@ function cleanParts(raw, files) {
         if (!opt.texture) throw bad(`${id}/${oid} has no texture`);
       } else if (s.kind === 'show') {
         // A part of the avatar (a hairstyle) shown while the others hide.
-        // No node: this option shows none of them.
-        const node = text(o.node, 100);
-        if (node) opt.node = node;
+        // No node: this option shows none of them. nodes: several parts
+        // shown together (node is the first of them); a part two options
+        // name stays on when switching between them.
+        const nodes = [...new Set([o.node, ...(Array.isArray(o.nodes) ? o.nodes : [])].map((n) => text(n, 100)).filter(Boolean))].slice(0, 20);
+        if (nodes.length) opt.node = nodes[0];
+        if (nodes.length > 1) opt.nodes = nodes;
+        const limit = armLimit(o.armLimit);
+        if (limit) opt.armLimit = limit;
+        const w = withChoices(o.previewWith);
+        if (w) opt.previewWith = w;
         // Spring bone collider groups that only push while this option is
         // picked (the hoodie's hood, which the braid lies on).
         const groups = (Array.isArray(o.colliderGroups) ? o.colliderGroups : []).map((g) => text(g, 100)).filter(Boolean).slice(0, 20);
@@ -189,13 +221,11 @@ function cleanParts(raw, files) {
     // focus: what the creator shows on this slot's tab, 'face' (close) or 'body'.
     const focus = ['face', 'body'].includes(s.focus) ? s.focus : undefined;
     // previewWith: other choices worn in this slot's pictures ({ top:
-    // 'crop-top' }, so the hoodie doesn't hide the bottoms).
-    const previewWith = {};
-    for (const [k, v] of Object.entries(s.previewWith && typeof s.previewWith === 'object' ? s.previewWith : {}).slice(0, 20)) {
-      if (ID.test(k) && ID.test(String(v))) previewWith[k] = String(v);
-    }
+    // 'crop-top' }, so the hoodie doesn't hide the bottoms); an option's own
+    // previewWith goes on top of it for that option's picture.
+    const previewWith = withChoices(s.previewWith);
     return { id, label: label(s.label, id), kind: s.kind, ...(material ? { material } : {}), ...(preview ? { preview } : {}), ...(focus ? { focus } : {}),
-      ...(Object.keys(previewWith).length ? { previewWith } : {}), default: def, options };
+      ...(previewWith ? { previewWith } : {}), default: def, options };
   });
   for (const c of colors) {
     const s = c.onlyWith && slots.find((x) => x.id === c.onlyWith.slot);
@@ -211,7 +241,7 @@ function missingMaterials(avatarId, parts) {
   const springs = gltf.extensions?.VRMC_springBone?.colliderGroups || [];
   const have = new Set([...(gltf.materials || []), ...(gltf.nodes || []), ...springs].map((m) => m.name));
   const want = [...parts.colors.flatMap((c) => c.materials), ...parts.slots.filter((s) => s.material).map((s) => s.material),
-    ...parts.slots.flatMap((s) => s.options.flatMap((o) => [o.node, ...(o.colliderGroups || [])]).filter(Boolean))];
+    ...parts.slots.flatMap((s) => s.options.flatMap((o) => [o.node, ...(o.nodes || []), ...(o.colliderGroups || [])]).filter(Boolean))];
   return [...new Set(want.filter((m) => !have.has(m)))];
 }
 

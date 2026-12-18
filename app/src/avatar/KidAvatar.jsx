@@ -9,7 +9,8 @@ import AvatarCreator from './AvatarCreator.jsx';
 // A kid's avatar: standing about in front of their background, doing
 // things now and then. Tap it (or a button) and it does something; swipe
 // to turn it. They can pick another avatar, and their background (the same
-// one their characters stand in front of).
+// one their characters stand in front of). Moves what they wear rules out
+// (the diamond chest's shoulder boxes) have no button.
 export default function KidAvatar({ profile, onExit }) {
   const [data, setData] = useState(null); // { avatars, moves, chosen }
   const [background, setBackground] = useState(undefined);
@@ -17,7 +18,19 @@ export default function KidAvatar({ profile, onExit }) {
   const [picking, setPicking] = useState(null); // 'avatar' | 'background'
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
+  // Move keys and ids what it wears rules out; null until the look is on
+  // (no buttons till then, so none disappear in front of them).
+  const [ruledOut, setRuledOut] = useState(null);
   const sceneRef = useRef(null);
+  const lookCheck = useRef(0);
+
+  // A look is on: which moves it rules out (the newest look's answer wins).
+  function lookOn(scene) {
+    const n = ++lookCheck.current;
+    scene.ruledOut().catch(() => []).then((list) => { if (n === lookCheck.current) setRuledOut(list); });
+  }
+  // Another avatar, or back from Make it mine: the stage loads again.
+  useEffect(() => { lookCheck.current++; setRuledOut(null); }, [data?.chosen, creating]);
 
   useEffect(() => {
     api.get(`/api/avatars?kid=${profile.id}`).then(setData).catch((e) => setError(e.message));
@@ -70,14 +83,14 @@ export default function KidAvatar({ profile, onExit }) {
       {!data && !error && <div className="stage-msg"><div className="spinner" />Loading…</div>}
       {data && !avatar && <div className="stage-msg">No avatars yet. Ask a grown-up to add one!</div>}
       {avatar && background !== undefined && (
-        <AvatarStage avatar={avatar} moves={data.moves} look={look} backdrop={backdrop} sceneRef={sceneRef} />
+        <AvatarStage avatar={avatar} moves={data.moves} look={look} backdrop={backdrop} sceneRef={sceneRef} onLook={lookOn} />
       )}
       {avatar && (
         <footer className="avatar-moves">
-          {builtInActions().map(([key, label]) => (
+          {builtInActions().filter(([key]) => ruledOut && !ruledOut.includes(key)).map(([key, label]) => (
             <button key={key} className="btn" onClick={() => sceneRef.current?.play(key)}>{label}</button>
           ))}
-          {extra.map((m) => (
+          {extra.filter((m) => ruledOut && !ruledOut.includes(m.id)).map((m) => (
             <button key={m.id} className="btn" onClick={() => sceneRef.current?.play(m.id)}>
               {m.kind === 'dance' ? '💃' : '⭐'} {m.name}
             </button>
