@@ -329,7 +329,9 @@ colors (skin, hair, eyes, eyebrows), eye and eyebrow styles, and a resting
 face (smile, grin, …). Kids tap **✏️ Make it mine** on their Avatar screen:
 a tab per part, with pictures to pick from and color swatches; the avatar
 wears each choice straight away (close up on its face for the face parts),
-and **Save** keeps it. Each kid's look is kept per avatar.
+and **Save** keeps it. Each kid's look is kept per avatar. **Kids can use
+Make it mine** (at the top of Kids Setup → Avatars) hides the button for a
+while; kids keep the look they have.
 
 A parts set is a zip of a folder holding `parts.json` and its pictures
 (made in the avatar design work for each base avatar). Add it with the

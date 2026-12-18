@@ -62,7 +62,10 @@ export default function KidAvatar({ profile, onExit }) {
     setCreating(false);
   }
 
-  if (creating && avatar?.parts) {
+  // A grown-up can turn Make it mine off for a while.
+  const canMake = avatar?.parts && data?.makeItMine !== false;
+
+  if (creating && canMake) {
     return <AvatarCreator avatar={avatar} look={look} backdrop={backdrop} onSave={saveLook} onClose={() => setCreating(false)} />;
   }
 
@@ -71,7 +74,7 @@ export default function KidAvatar({ profile, onExit }) {
       <header className="build-header">
         <button data-back className="btn" onClick={onExit}>← Back</button>
         <div className="build-title grow">{avatar ? avatar.name : 'My avatar'}</div>
-        {avatar?.parts && (
+        {canMake && (
           <button className="btn primary" title="Make it mine" onClick={() => setCreating(true)}>✏️<span className="btn-words"> Make it mine</span></button>
         )}
         {data?.avatars.length > 1 && (

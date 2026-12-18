@@ -776,6 +776,9 @@ const DEFAULT_SETTINGS = {
   // The 3D characters kids build and dress up (picture puzzles always
   // show). Off: kids don't see them, and their pieces are kept for later.
   characters: true,
+  // Kids can change their avatar's look (Make it mine). Off: they still
+  // pick an avatar and see it, in the look they have.
+  makeItMine: true,
   showTrackingInfo: false
 };
 

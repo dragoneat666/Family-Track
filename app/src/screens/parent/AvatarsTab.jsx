@@ -40,6 +40,14 @@ export default function AvatarsTab({ onAuthLost }) {
   }
   useEffect(() => { load(); }, []);
 
+  // Whether kids can change their avatar's look (Make it mine).
+  const [canMake, setCanMake] = useState(null);
+  useEffect(() => { call(() => api.get('/api/settings')).then((s) => s && setCanMake(s.makeItMine !== false)); }, []);
+  async function setMake(on) {
+    const s = await call(() => api.put('/api/parent/settings', { makeItMine: on }));
+    if (s) setCanMake(s.makeItMine !== false);
+  }
+
   async function upload(path, form, method = 'POST') {
     setProgress(0);
     const r = await call(() => api.upload(method, path, form, setProgress));
@@ -162,6 +170,15 @@ export default function AvatarsTab({ onAuthLost }) {
         Kids get an Avatar button on their home screen once there’s at least one.
         Add the avatar’s parts set too (a zip of its parts folder, with parts.json) and kids can change its colors, hair, eyes, eyebrows, mouth and clothes with <b>Make it mine</b>.
         <b> 🧩 Parts</b> shows every choice in it: rename them, pick the starting ones, hide pieces and take their pictures.</p>
+      {canMake != null && (
+        <label className="card inline check">
+          <input type="checkbox" checked={canMake} onChange={(e) => setMake(e.target.checked)} />
+          <span><b>Kids can use Make it mine</b><br />
+            <span className="muted small">{canMake
+              ? 'Turn this off to hide it for now: kids still pick an avatar and see it move, in the look they have.'
+              : 'Hidden from the kids: they can pick an avatar, watch it move and pick a background, but not change its look.'}</span></span>
+        </label>
+      )}
 
       {preview && (
         <section className="card stack">

@@ -2,7 +2,7 @@ import express from 'express';
 import multer from 'multer';
 import fs from 'node:fs';
 import path from 'node:path';
-import { db } from './db.js';
+import { db, getSettings } from './db.js';
 import { httpError, requireAdult } from './auth.js';
 import { DATA_DIR, TMP_DIR } from './config.js';
 import { processMotion, glbAnimations, niceName, cleanObjectName, characterDir } from './assets.js';
@@ -115,7 +115,7 @@ function listing(kidId) {
   if (kidId != null) {
     for (const r of db.prepare('SELECT avatar_id, look FROM avatar_looks WHERE profile_id = ?').all(kidId)) looks[r.avatar_id] = JSON.parse(r.look);
   }
-  return { avatars: avatars.map(toAvatar), moves: allMoves().map(toMove), chosen: chosenFor(kidId, avatars), looks };
+  return { avatars: avatars.map(toAvatar), moves: allMoves().map(toMove), chosen: chosenFor(kidId, avatars), looks, makeItMine: getSettings().makeItMine };
 }
 
 // ---------- parts sets ----------
@@ -389,6 +389,7 @@ avatarsRouter.get('/:id/parts/*file', (req, res) => {
 avatarsRouter.put('/kid/:kid/look', (req, res) => {
   const kid = kidRow(req.params.kid);
   if (!req.account.is_parent && req.account.id !== kid.id) throw httpError(403, "That's someone else's");
+  if (!req.account.is_parent && !getSettings().makeItMine) throw httpError(403, 'Not yet: ask a grown-up');
   const a = avatarRow(req.body?.avatarId);
   if (!a.parts) throw httpError(400, 'This avatar has no parts to choose from');
   const look = cleanLook(partsOf(a), req.body?.look);

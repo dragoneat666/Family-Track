@@ -730,6 +730,7 @@ parent.put('/settings', (req, res) => {
   if (['low', 'normal', 'high'].includes(b.sensitivity)) patch.sensitivity = b.sensitivity;
   if (b.showTrackingInfo != null) patch.showTrackingInfo = !!b.showTrackingInfo;
   if (b.characters != null) patch.characters = !!b.characters;
+  if (b.makeItMine != null) patch.makeItMine = !!b.makeItMine;
   res.json(setSettings(patch));
 });
 const clampInt = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(v) || lo)));
