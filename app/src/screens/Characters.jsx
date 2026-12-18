@@ -67,25 +67,25 @@ export function Characters({ profile, onExit, onOpen }) {
       setPuzzlesOnly(r.buildCharacters === false);
     }).catch((e) => setError(e.message));
   }, [profile.id]);
-  const thing = puzzlesOnly ? 'puzzle' : 'character or background';
+  const thing = puzzlesOnly ? 'background' : 'character or background';
 
   return (
     <div className="kid-page" style={{ '--c': profile.color }}>
       <header className="kid-page-header">
         <button data-back className="btn" onClick={onExit}>← Back</button>
-        <h1>{puzzlesOnly ? 'Puzzles' : 'Characters'}</h1>
+        <h1>{puzzlesOnly ? '🖼️ Backgrounds' : 'Characters'}</h1>
       </header>
       {error && <p className="error">{error}</p>}
       {!list && !error && <div className="spinner" />}
       {credits >= price && <p className="credits-line">🪙 You have {creditWord(credits)}! Tap a {thing} to unlock a piece ({creditWord(price)} each).</p>}
       {credits != null && credits < price && <p className="muted">🪙 You have {creditWord(credits)}. A piece is {creditWord(price)}: brush your teeth and do your daily list to earn more.</p>}
-      {list?.length === 0 && <p className="muted">No {puzzlesOnly ? 'puzzles' : 'characters'} yet. Ask a grown-up to add some!</p>}
+      {list?.length === 0 && <p className="muted">No {puzzlesOnly ? 'backgrounds' : 'characters'} yet. Ask a grown-up to add some!</p>}
       <div className="char-grid">
         {list?.filter((c) => c.kind !== 'scene').map((c) => <Tile key={c.id} c={c} onOpen={onOpen} />)}
       </div>
       {groupScenes(list?.filter((c) => c.kind === 'scene') || []).map(([name, scenes], i) => (
         <section key={name} className="char-section">
-          <h2>{i === 0 ? '🖼️ Backgrounds: ' : ''}{name}</h2>
+          <h2>{i === 0 && !puzzlesOnly ? '🖼️ Backgrounds: ' : ''}{name}</h2>
           <div className="char-grid">
             {scenes.map((c) => <Tile key={c.id} c={c} onOpen={onOpen} />)}
           </div>
@@ -115,6 +115,7 @@ export function CharacterDetail({ profile, characterId, onExit, onBuild }) {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [wallpaperOpen, setWallpaperOpen] = useState(false);
+  const [avatarOnly, setAvatarOnly] = useState(false); // 3D characters turned off
 
   async function load() {
     try {
@@ -123,6 +124,7 @@ export function CharacterDetail({ profile, characterId, onExit, onBuild }) {
       setCredits(r.credits ?? 0);
       setPrice(r.piecePrice ?? 1);
       setBackground(r.background || null);
+      setAvatarOnly(r.buildCharacters === false);
     } catch (e) {
       setError(e.message);
     }
@@ -171,7 +173,7 @@ export function CharacterDetail({ profile, characterId, onExit, onBuild }) {
   return (
     <div className="kid-page" style={{ '--c': profile.color }}>
       <header className="kid-page-header">
-        <button data-back className="btn" onClick={onExit}>← Characters</button>
+        <button data-back className="btn" onClick={onExit}>← {avatarOnly ? 'Backgrounds' : 'Characters'}</button>
         {c && <h1>{c.name}</h1>}
       </header>
       {error && <p className="error">{error}</p>}
@@ -185,10 +187,10 @@ export function CharacterDetail({ profile, characterId, onExit, onBuild }) {
                 <p className="char-status">⭐ You finished {c.name}!</p>
                 {background?.id === c.id
                   ? <>
-                    <p className="char-active">✓ Your characters stand in front of it</p>
+                    <p className="char-active">✓ {avatarOnly ? 'Your avatar stands' : 'Your characters stand'} in front of it</p>
                     <button className="btn big" onClick={() => useBackground(false)} disabled={saving}>No background</button>
                   </>
-                  : <button className="btn primary big" onClick={() => useBackground(true)} disabled={saving}>🖼️ Put it behind my characters</button>}
+                  : <button className="btn primary big" onClick={() => useBackground(true)} disabled={saving}>🖼️ Put it behind my {avatarOnly ? 'avatar' : 'characters'}</button>}
                 {wallpaper.available && <button className="btn big" onClick={() => setWallpaperOpen(true)}>📱 Make it my background</button>}
                 <button className="btn big" onClick={onBuild}>👀 Look at it</button>
               </>

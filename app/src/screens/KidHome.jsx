@@ -29,7 +29,8 @@ export default function KidHome({ profile, onBrush, onBuild, onCharacters, onCha
   const canBuy = credits >= price;
   const streakText = streakLine(state?.streak);
   const list = state?.todayList;
-  // A grown-up turned the 3D characters off: only picture puzzles show.
+  // A grown-up turned the 3D characters off: only backgrounds (picture
+  // puzzles) show.
   const puzzlesOnly = state?.buildCharacters === false;
   // Nothing waiting to build but enough credits for a piece: open the
   // character's page (where the unlock button is) instead of an empty build.
@@ -78,7 +79,7 @@ export default function KidHome({ profile, onBrush, onBuild, onCharacters, onCha
           ) : onCharacters && (
             <button className="big-action build" onClick={onCharacters}>
               <span className="big-emoji">🧩</span>
-              <span className="big-label">{puzzlesOnly ? 'Pick a puzzle to unlock!' : 'Pick a character to unlock!'}</span>
+              <span className="big-label">{puzzlesOnly ? 'Pick a background to unlock!' : 'Pick a character to unlock!'}</span>
               {canBuy && <span className="streak-chip">🪙 {creditWord(credits)} to spend</span>}
             </button>
           )}
@@ -106,7 +107,7 @@ export default function KidHome({ profile, onBrush, onBuild, onCharacters, onCha
           {onCharacters && (
             <button className="big-action characters" onClick={onCharacters}>
               <span className="big-emoji">{puzzlesOnly ? '🖼️' : '⭐'}</span>
-              <span className="big-label">{puzzlesOnly ? 'Puzzles' : 'Characters'}</span>
+              <span className="big-label">{puzzlesOnly ? 'Backgrounds' : 'Characters'}</span>
             </button>
           )}
 

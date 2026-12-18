@@ -435,7 +435,7 @@ function BrushResult({ result, profile, testMode, onExit }) {
           <button className="btn primary big" onClick={unlock} disabled={busy}>🔓 Unlock {c.kind === 'scene' ? 'a piece of' : `the ${c.nextPiece} for`} {c.name}</button>
         )}
         {canBuy && (
-          <button className={`btn big${canUnlock ? '' : ' primary'}`} onClick={() => onExit('characters')} disabled={busy}>{st?.buildCharacters === false ? '🖼️ Pick a puzzle' : '⭐ Pick a character'}</button>
+          <button className={`btn big${canUnlock ? '' : ' primary'}`} onClick={() => onExit('characters')} disabled={busy}>{st?.buildCharacters === false ? '🖼️ Pick a background' : '⭐ Pick a character'}</button>
         )}
         <button data-back className={canBuy ? 'btn link' : 'btn primary big'} onClick={() => onExit(false)}>{canBuy ? 'Later' : 'OK'}</button>
         {err && <p className="error">{err}</p>}

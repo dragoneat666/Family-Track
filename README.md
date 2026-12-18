@@ -225,7 +225,7 @@ character in Settings → Accounts.
 
 **Kids can build and dress up characters** (at the top of Kids Setup →
 Characters) turns the 3D characters off for a while: kids then see only the
-picture puzzles (the home button says **Puzzles**), and can't open, pick or
+picture puzzles (the home button and its screen say **Backgrounds**), and can't open, pick or
 unlock a Build or Dress up character. Their pieces and the one they were on
 are kept for when it's turned back on.
 

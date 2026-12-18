@@ -319,7 +319,8 @@ app.get('/api/kids/:id/characters/:characterId', (req, res) => {
     credits: creditsOf(profileId),
     piecePrice: getSettings().piecePrice,
     puzzleLevel: PUZZLE_LEVELS.includes(row.puzzle_level) ? row.puzzle_level : 'easy',
-    background: kidBackground(row)
+    background: kidBackground(row),
+    buildCharacters: getSettings().characters
   });
 });
 
