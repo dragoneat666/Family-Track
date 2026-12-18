@@ -411,6 +411,8 @@ function history(kid) {
       case 'day': return '⭐ Everything on the list done';
       case 'spent': return `🧩 ${[r.piece, r.character].filter(Boolean).join(' of ') || 'A piece'}`;
       case 'brush': return '🪥 Brushing';
+      case 'avatar': return `🧍 ${r.note || 'An avatar piece'}`;
+      case 'refund': return `🔁 ${r.note || 'Character pieces traded in'}`;
       default:
         if (r.session_id) return '🪥 Brush given by a grown-up';
         return r.note || (r.amount > 0 ? '🎁 From a grown-up' : 'Taken off by a grown-up');

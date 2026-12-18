@@ -733,7 +733,19 @@ const MIGRATIONS = [
   // A grown-up's changes to an avatar's parts set (avatars.js): new names,
   // starting choices, hidden pieces and pictures the app took. Kept apart
   // from the parts set so a new parts zip keeps them.
-  `ALTER TABLE avatars ADD COLUMN parts_edits TEXT;`
+  `ALTER TABLE avatars ADD COLUMN parts_edits TEXT;`,
+  // Avatar pieces a kid owns (avatars.js), per avatar: bought with credits
+  // (price), or free when they wore it, so a price set later doesn't take
+  // it away.
+  `CREATE TABLE avatar_owned (
+    profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    avatar_id INTEGER NOT NULL REFERENCES avatars(id) ON DELETE CASCADE,
+    slot TEXT NOT NULL,
+    option TEXT NOT NULL,
+    price INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (profile_id, avatar_id, slot, option)
+  );`
 ];
 
 const current = db.prepare('PRAGMA user_version').get().user_version;

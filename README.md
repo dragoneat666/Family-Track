@@ -333,6 +333,14 @@ and **Save** keeps it. Each kid's look is kept per avatar. **Kids can use
 Make it mine** (at the top of Kids Setup → Avatars) hides the button for a
 while; kids keep the look they have.
 
+Pieces can cost credits: **🪙 Price** on a piece in the parts viewer (0 =
+free). Free pieces and each group's starting choice are every kid's straight
+away; a piece with a price shows 🔒 and its price in Make it mine. Kids can
+try it on, and **Buy it** spends their credits (the same credits as
+puzzle pieces); they can only save a look with pieces that are theirs.
+Colors are free. What a kid owns is kept per avatar, and a piece they have
+(bought, or worn while it was free) stays theirs if its price changes.
+
 A parts set is a zip of a folder holding `parts.json` and its pictures
 (made in the avatar design work for each base avatar). Add it with the
 avatar (**Parts (.zip)** next to the .vrm) or later with **Add parts** /

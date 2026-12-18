@@ -3,6 +3,7 @@ import multer from 'multer';
 import fs from 'node:fs';
 import path from 'node:path';
 import { db, getSettings } from './db.js';
+import { creditsOf } from './credits.js';
 import { httpError, requireAdult } from './auth.js';
 import { DATA_DIR, TMP_DIR } from './config.js';
 import { processMotion, glbAnimations, niceName, cleanObjectName, characterDir } from './assets.js';
@@ -109,14 +110,27 @@ function chosenFor(kidId, list = allAvatars()) {
   return list.find((a) => a.id === pick)?.id ?? list[0]?.id ?? null;
 }
 
+// For a kid: their looks, the pieces they own ({ <avatar>: { <slot>:
+// [options] } }) and their credits.
 function listing(kidId) {
   const avatars = allAvatars();
   const looks = {};
+  const owned = {};
+  let credits = null;
   if (kidId != null) {
     for (const r of db.prepare('SELECT avatar_id, look FROM avatar_looks WHERE profile_id = ?').all(kidId)) looks[r.avatar_id] = JSON.parse(r.look);
+    for (const r of db.prepare('SELECT avatar_id, slot, option FROM avatar_owned WHERE profile_id = ?').all(kidId)) ((owned[r.avatar_id] ??= {})[r.slot] ??= []).push(r.option);
+    credits = creditsOf(kidId);
   }
-  return { avatars: avatars.map(toAvatar), moves: allMoves().map(toMove), chosen: chosenFor(kidId, avatars), looks, makeItMine: getSettings().makeItMine };
+  return { avatars: avatars.map(toAvatar), moves: allMoves().map(toMove), chosen: chosenFor(kidId, avatars), looks, owned, credits, makeItMine: getSettings().makeItMine };
 }
+
+// Whether a kid has a piece: it's free (no price, or the starting choice)
+// or they own it.
+function hasPiece(kidId, avatarId, slotId, o) {
+  return !o.price || !!db.prepare('SELECT 1 FROM avatar_owned WHERE profile_id = ? AND avatar_id = ? AND slot = ? AND option = ?').get(kidId, avatarId, slotId, o.id);
+}
+const num = (n) => Number(n || 0).toLocaleString('en-US');
 
 // ---------- parts sets ----------
 
@@ -302,13 +316,14 @@ function cleanLook(parts, look) {
 
 // ---------- a grown-up's changes to a parts set ----------
 // parts_edits: { colors: { <id>: { label } }, slots: { <id>: { label,
-// default } }, options: { <slot>: { <option>: { label, hidden, picture } } } }.
+// default } }, options: { <slot>: { <option>: { label, hidden, picture,
+// price } } } }.
 
 const editsOf = (a) => (a.parts_edits ? JSON.parse(a.parts_edits) : {});
 
 // The parts set with a grown-up's changes on: new names (fileLabel keeps the
-// parts set's own), starting choices, hidden: true on hidden pieces, and the
-// pictures the app took as thumbs.
+// parts set's own), starting choices, hidden: true on hidden pieces, the
+// pictures the app took as thumbs, and prices in credits (none: free).
 function withEdits(parts, edits) {
   const named = (x, e) => (e?.label ? { ...x, label: e.label, fileLabel: x.label } : x);
   return {
@@ -319,12 +334,14 @@ function withEdits(parts, edits) {
       let options = s.options.map((o) => {
         const oe = edits.options?.[s.id]?.[o.id];
         const x = named(o, oe);
-        return { ...x, ...(oe?.picture ? { thumb: APP_PICTURES + oe.picture } : {}), ...(oe?.hidden ? { hidden: true } : {}) };
+        return { ...x, ...(oe?.picture ? { thumb: APP_PICTURES + oe.picture } : {}), ...(oe?.hidden ? { hidden: true } : {}), ...(oe?.price > 0 ? { price: oe.price } : {}) };
       });
       // A parts set changed under the edits could leave nothing to pick.
       if (options.every((o) => o.hidden)) options = options.map(({ hidden, ...o }) => o);
       const usable = (id) => options.some((o) => o.id === id && !o.hidden);
       const def = [se?.default, s.default].find(usable) ?? options.find((o) => !o.hidden).id;
+      // The starting choice is always free: every kid has it.
+      options = options.map(({ price, ...o }) => (price && o.id !== def ? { ...o, price } : o));
       return { ...named(s, se), default: def, options };
     })
   };
@@ -392,9 +409,41 @@ avatarsRouter.put('/kid/:kid/look', (req, res) => {
   if (!req.account.is_parent && !getSettings().makeItMine) throw httpError(403, 'Not yet: ask a grown-up');
   const a = avatarRow(req.body?.avatarId);
   if (!a.parts) throw httpError(400, 'This avatar has no parts to choose from');
-  const look = cleanLook(partsOf(a), req.body?.look);
-  db.prepare(`INSERT INTO avatar_looks (profile_id, avatar_id, look) VALUES (?, ?, ?)
-    ON CONFLICT (profile_id, avatar_id) DO UPDATE SET look = excluded.look`).run(kid.id, a.id, JSON.stringify(look));
+  const parts = partsOf(a);
+  const look = cleanLook(parts, req.body?.look);
+  const worn = parts.slots.map((s) => [s, s.options.find((o) => o.id === look.slots[s.id])]).filter(([, o]) => o);
+  if (!req.account.is_parent) {
+    const locked = worn.find(([s, o]) => !hasPiece(kid.id, a.id, s.id, o));
+    if (locked) throw httpError(400, `Buy the ${locked[1].label} first (${num(locked[1].price)} credits), or pick another one`);
+  }
+  db.transaction(() => {
+    db.prepare(`INSERT INTO avatar_looks (profile_id, avatar_id, look) VALUES (?, ?, ?)
+      ON CONFLICT (profile_id, avatar_id) DO UPDATE SET look = excluded.look`).run(kid.id, a.id, JSON.stringify(look));
+    // What they wear is theirs: a free piece stays theirs if a price is set later.
+    for (const [s, o] of worn) db.prepare('INSERT OR IGNORE INTO avatar_owned (profile_id, avatar_id, slot, option) VALUES (?, ?, ?, ?)').run(kid.id, a.id, s.id, o.id);
+  })();
+  res.json(listing(kid.id));
+});
+
+// A kid buys a piece of an avatar with their credits: { avatarId, slot,
+// option }. It stays theirs (for that avatar); they still Save to wear it.
+avatarsRouter.post('/kid/:kid/buy', (req, res) => {
+  const kid = kidRow(req.params.kid);
+  if (!req.account.is_parent && req.account.id !== kid.id) throw httpError(403, "That's someone else's");
+  if (!req.account.is_parent && !getSettings().makeItMine) throw httpError(403, 'Not yet: ask a grown-up');
+  const a = avatarRow(req.body?.avatarId);
+  const parts = partsOf(a);
+  if (!parts) throw httpError(400, 'This avatar has no parts to choose from');
+  const s = slotOf(parts, req.body?.slot);
+  const o = s.options.find((x) => x.id === req.body?.option && !x.hidden);
+  if (!o) throw httpError(404, 'That piece isn’t there');
+  db.transaction(() => {
+    if (hasPiece(kid.id, a.id, s.id, o)) throw httpError(400, `The ${o.label} is already yours`);
+    const have = creditsOf(kid.id);
+    if (have < o.price) throw httpError(400, `The ${o.label} is ${num(o.price)} credits and you have ${num(have)}: brush your teeth and do your daily list to earn more!`);
+    db.prepare('INSERT INTO avatar_owned (profile_id, avatar_id, slot, option, price) VALUES (?, ?, ?, ?, ?)').run(kid.id, a.id, s.id, o.id, o.price);
+    db.prepare("INSERT INTO brush_credits (profile_id, amount, kind, note) VALUES (?, ?, 'avatar', ?)").run(kid.id, -o.price, `${o.label} for ${a.name}`);
+  })();
   res.json(listing(kid.id));
 });
 
@@ -532,8 +581,9 @@ avatarsRouter.delete('/:id/parts', requireAdult, (req, res) => {
 // A change to a parts set (the parts viewer), one at a time:
 // { color, label } renames a color; { slot, label } a group; { slot,
 // default } picks its starting choice; { slot, option, label } renames a
-// piece; { slot, option, hidden } hides it from kids or brings it back. An
-// empty label goes back to the parts set's own name.
+// piece; { slot, option, hidden } hides it from kids or brings it back;
+// { slot, option, price } sets what it costs in credits (0: free). An empty
+// label goes back to the parts set's own name.
 avatarsRouter.put('/:id/parts/edit', requireAdult, (req, res) => {
   const a = avatarRow(req.params.id);
   if (!a.parts) throw httpError(400, 'This avatar has no parts set');
@@ -564,6 +614,11 @@ avatarsRouter.put('/:id/parts/edit', requireAdult, (req, res) => {
           if (shown.options.filter((x) => !x.hidden && x.id !== o.id).length < 1) throw httpError(400, `That’s the last piece left in ${shown.label}`);
         }
         at(edits, 'options', s.id, o.id).hidden = !!b.hidden;
+      }
+      if ('price' in b) {
+        const p = Math.round(Number(b.price) || 0);
+        if (!(p >= 0 && p <= 100000)) throw httpError(400, 'A price is 0 (free) to 100,000 credits');
+        at(edits, 'options', s.id, o.id).price = p || undefined;
       }
     }
   }

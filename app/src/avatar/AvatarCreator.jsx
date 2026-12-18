@@ -2,13 +2,17 @@ import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import AvatarStage, { partUrl } from './AvatarStage.jsx';
 import { fullLook } from './look.js';
+import { num } from '../credits/data.js';
 
 // "Make it mine": a kid trying on colors, hairstyles, eye and eyebrow
 // styles, a mouth and clothes for their avatar, from its parts set. The
-// avatar wears each choice straight away; Save keeps it.
+// avatar wears each choice straight away; Save keeps it. Pieces with a
+// price show a lock until the kid buys them (owned: { <slot>: [options] },
+// credits: what they have, onBuy(slot, option)); they can try them on, but
+// only save what's theirs. Colors are free.
 const NO_MOVES = [];
 
-export default function AvatarCreator({ avatar, look, backdrop, onSave, onClose }) {
+export default function AvatarCreator({ avatar, look, backdrop, owned, credits, onBuy, onSave, onClose }) {
   const parts = avatar.parts;
   const [draft, setDraft] = useState(() => fullLook(parts, look));
   const sections = sectionsOf(parts);
@@ -18,10 +22,32 @@ export default function AvatarCreator({ avatar, look, backdrop, onSave, onClose 
   const section = sections.find((s) => s.key === at) || sections[0];
   const changed = JSON.stringify(draft) !== JSON.stringify(fullLook(parts, look));
 
+  const [buying, setBuying] = useState(false);
+  const mine = (s, o) => !o.price || !owned || (owned[s.id] || []).includes(o.id);
+  // The pieces it's wearing that the kid hasn't bought yet.
+  const locked = parts.slots.map((s) => ({ s, o: s.options.find((o) => o.id === draft.slots[s.id]) })).filter(({ s, o }) => o && !mine(s, o));
+  const lockedHere = section?.slot && locked.find((l) => l.s.id === section.slot.id);
+
+  async function buy({ s, o }) {
+    if (!window.confirm(`Buy the ${o.label} for ${num(o.price)} credits?`)) return;
+    setBuying(true);
+    setError('');
+    try {
+      await onBuy(s.id, o.id);
+    } catch (e) {
+      setError(e.message);
+    }
+    setBuying(false);
+  }
+
   const setColor = (id, hex) => setDraft((d) => ({ ...d, colors: { ...d.colors, [id]: hex } }));
   const setSlot = (id, value) => setDraft((d) => ({ ...d, slots: { ...d.slots, [id]: value } }));
 
   async function save() {
+    if (locked.length) {
+      setError(`Buy the 🔒 ${locked.map((l) => l.o.label).join(' and the ')} first, or pick ${locked.length === 1 ? 'another one' : 'other ones'}.`);
+      return;
+    }
     setSaving(true);
     setError('');
     try {
@@ -42,6 +68,7 @@ export default function AvatarCreator({ avatar, look, backdrop, onSave, onClose 
       <header className="build-header">
         <button data-back className="btn" onClick={close}>← Back</button>
         <div className="build-title grow">✏️ Make it mine</div>
+        {owned && credits != null && <span className="creator-credits" title="Your credits">🪙 {num(credits)}</span>}
         <button className="btn" title="Start again" onClick={() => setDraft(fullLook(parts, {}))}>↺<span className="btn-words"> Start again</span></button>
         <button className="btn primary" onClick={save} disabled={saving || !changed}>{saving ? 'Saving…' : 'Save'}</button>
       </header>
@@ -61,8 +88,17 @@ export default function AvatarCreator({ avatar, look, backdrop, onSave, onClose 
                 onClick={() => setSlot(section.slot.id, o.id)}>
                 {o.thumb ? <AuthImg src={partUrl(avatar, o.thumb)} alt="" /> : <span className="creator-noimg">{o.label[0]}</span>}
                 <span>{o.label}</span>
+                {!mine(section.slot, o) && <span className="creator-price">🔒 {num(o.price)}</span>}
               </button>
             ))}
+          </div>
+        )}
+        {lockedHere && (
+          <div className="creator-buy">
+            <span className="grow">🔒 The <b>{lockedHere.o.label}</b> is {num(lockedHere.o.price)} credits. You have {num(credits)}.</span>
+            {credits >= lockedHere.o.price
+              ? <button className="btn primary" onClick={() => buy(lockedHere)} disabled={buying}>{buying ? 'Buying…' : '🪙 Buy it'}</button>
+              : <span className="small">Brush your teeth and do your daily list to earn more!</span>}
           </div>
         )}
         {(section?.colors || [])

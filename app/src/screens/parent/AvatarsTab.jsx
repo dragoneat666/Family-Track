@@ -169,7 +169,7 @@ export default function AvatarsTab({ onAuthLost }) {
         Make one in VRoid Studio (free, for Windows and Mac), then use <b>Export → Export as VRM</b> and add the .vrm file here.
         Kids get an Avatar button on their home screen once there’s at least one.
         Add the avatar’s parts set too (a zip of its parts folder, with parts.json) and kids can change its colors, hair, eyes, eyebrows, mouth and clothes with <b>Make it mine</b>.
-        <b> 🧩 Parts</b> shows every choice in it: rename them, pick the starting ones, hide pieces and take their pictures.</p>
+        <b> 🧩 Parts</b> shows every choice in it: rename them, pick the starting ones, set what kids pay for them in credits, hide pieces and take their pictures.</p>
       {canMake != null && (
         <label className="card inline check">
           <input type="checkbox" checked={canMake} onChange={(e) => setMake(e.target.checked)} />

@@ -57,6 +57,11 @@ export default function KidAvatar({ profile, onExit }) {
   const extra = (data?.moves || []).filter((m) => m.kind !== 'idle');
   const look = avatar ? data.looks?.[avatar.id] : null;
 
+  // Buying a piece keeps the creator open (they still Save to wear it).
+  async function buy(slot, option) {
+    setData(await api.post(`/api/avatars/kid/${profile.id}/buy`, { avatarId: avatar.id, slot, option }));
+  }
+
   async function saveLook(next) {
     setData(await api.put(`/api/avatars/kid/${profile.id}/look`, { avatarId: avatar.id, look: next }));
     setCreating(false);
@@ -66,7 +71,8 @@ export default function KidAvatar({ profile, onExit }) {
   const canMake = avatar?.parts && data?.makeItMine !== false;
 
   if (creating && canMake) {
-    return <AvatarCreator avatar={avatar} look={look} backdrop={backdrop} onSave={saveLook} onClose={() => setCreating(false)} />;
+    return <AvatarCreator avatar={avatar} look={look} backdrop={backdrop} owned={data.owned?.[avatar.id] || {}} credits={data.credits ?? 0}
+      onBuy={buy} onSave={saveLook} onClose={() => setCreating(false)} />;
   }
 
   return (

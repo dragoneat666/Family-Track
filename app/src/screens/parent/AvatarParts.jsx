@@ -3,12 +3,14 @@ import { api } from '../../api.js';
 import AvatarStage, { builtInActions, partUrl } from '../../avatar/AvatarStage.jsx';
 import { AuthImg, sectionsOf } from '../../avatar/AvatarCreator.jsx';
 import { fullLook, nodesOf } from '../../avatar/look.js';
+import { num } from '../../credits/data.js';
 
 // The parts viewer (Kids Setup -> Avatars -> 🧩 Parts): every choice in an
 // avatar's parts set, worn on the avatar when tapped. Grown-ups can rename
 // the choices, groups and colors, pick each group's starting choice, hide
-// pieces from kids (and bring them back from Hidden pieces), and have the
-// app take each piece's picture. The changes are kept on the server apart
+// pieces from kids (and bring them back from Hidden pieces), set what a
+// piece costs in credits (free ones are every kid's straight away; the
+// starting choice is always free), and have the app take each piece's picture. The changes are kept on the server apart
 // from the parts set, so a new parts zip keeps them.
 const NO_MOVES = [];
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -38,6 +40,7 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
   const [tab, setTab] = useState(parts.slots[0]?.id || 'colors');
   const [look, setLook] = useState(() => fullLook(parts, {}, { hidden: true }));
   const [renaming, setRenaming] = useState(null); // { key, body, name, fileLabel }
+  const [pricing, setPricing] = useState(null); // { key, slot, option, price }
   const [busy, setBusy] = useState(null); // what it's doing, e.g. 'Taking pictures… 3 of 30'
   const sceneRef = useRef(null);
   const [ruledOut, setRuledOut] = useState([]); // moves the pieces worn now rule out
@@ -124,7 +127,21 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
       <span className="muted small">Empty: the parts set’s own name{renaming.fileLabel ? ` (${renaming.fileLabel})` : ''}</span>
     </form>
   );
-  const startRename = (key, body, x) => setRenaming({ key, body, name: x.label, fileLabel: x.fileLabel || x.label });
+  const priceForm = (key) => pricing?.key === key && (
+    <form className="row wrap grow" onSubmit={async (e) => {
+      e.preventDefault();
+      if (await edit({ slot: pricing.slot, option: pricing.option, price: Number(pricing.price) || 0 })) setPricing(null);
+    }}>
+      <span>🪙</span>
+      <input autoFocus type="number" min="0" max="100000" step="10" value={pricing.price} placeholder="0"
+        onChange={(e) => setPricing({ ...pricing, price: e.target.value })} style={{ width: '7em' }} />
+      <span>credits</span>
+      <button className="btn primary small">Save</button>
+      <button type="button" className="btn small" onClick={() => setPricing(null)}>Cancel</button>
+      <span className="muted small">0: free, every kid has it straight away</span>
+    </form>
+  );
+  const startRename = (key, body, x) => { setPricing(null); setRenaming({ key, body, name: x.label, fileLabel: x.fileLabel || x.label }); };
   const was = (x) => x.fileLabel && <span className="muted small"> · was {x.fileLabel}</span>;
   const thumb = (o) => (o.thumb ? <AuthImg src={partUrl(avatar, o.thumb)} alt="" /> : <span className="creator-noimg">{o.label[0]}</span>);
 
@@ -134,15 +151,16 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
     return (
       <div key={key} className={`parts-piece${look.slots[s.id] === o.id ? ' active' : ''}`}>
         <button className="parts-thumb" title="Put it on" onClick={() => wear(s, o)}>{thumb(o)}</button>
-        {renameForm(key) || (
+        {renameForm(key) || priceForm(key) || (
           <>
             <span className="grow">
               <b>{o.label}</b>{was(o)}
               {inHidden && <span className="muted small"> · in {s.label}</span>}
-              {starting && <><br /><span className="small">⭐ Starting choice</span></>}
+              <br /><span className="small">{starting ? '⭐ Starting choice · free' : o.price ? `🪙 ${num(o.price)} credits` : 'Free'}</span>
             </span>
             <span className="row wrap parts-buttons">
               <button className="btn small" onClick={() => startRename(key, { slot: s.id, option: o.id }, o)}>Rename</button>
+              {!starting && <button className="btn small" onClick={() => { setRenaming(null); setPricing({ key, slot: s.id, option: o.id, price: o.price || '' }); }}>🪙 Price</button>}
               {!starting && !o.hidden && <button className="btn small" onClick={() => edit({ slot: s.id, default: o.id })}>⭐ Make starting</button>}
               <button className="btn small" disabled={!!busy} title="Take its picture from the way the avatar is turned" onClick={() => takeOne(s, o)}>📷</button>
               {o.hidden
