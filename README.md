@@ -13,7 +13,10 @@ grown-ups' shared lists.
   flossing off) and the history marks brushes with 🧵 flossed. A tracking check done
   by a kid where they brush (standing at the sink, or sitting further
   away) can give them their own setting; with both saved, it picks by how
-  big their face looks to the camera.
+  big their face looks to the camera. The kid's avatar (if they have one)
+  stands between the camera and the timer, a little in front of both, going
+  from one move to the next (portrait: the camera on top, the avatar and the
+  timer side by side under it).
 - **Building**: each finished brush (at least 6 hours after the last one, so
   morning and bedtime both count) unlocks one piece of a 3D character.
   When the whole character is built, it dances. Each kid picks how hard
@@ -218,10 +221,11 @@ Unlocked (finished), the one they're on now, new pieces waiting, or locked.
 Tapping one shows its page: **Unlock** spends credits (200 to start) on its next
 piece, and **Build** / **Dress up** opens it whenever pieces are waiting. A
 finished character's page plays its dances. Pieces on every character are
-kept, so a kid can switch and come back. **Set as my character** picks the
-one on the home screen (and whose group the brushing songs come from);
-unlocking a piece of one does that too. Grown-ups can still set a kid's
-character in Settings → Accounts.
+kept, so a kid can switch and come back. **Set as my character** (Build and
+Dress up characters) picks the one they're on; unlocking a piece of one does
+that too. Grown-ups can still set a kid's character in Settings → Accounts.
+Backgrounds have no "working on": kids unlock and put together any of them
+from the Backgrounds (or Characters) screen.
 
 **Kids can build and dress up characters** (at the top of Kids Setup →
 Characters) turns the 3D characters off for a while: kids then see only the
@@ -419,10 +423,12 @@ pictures in `data/avatars/pictures/<id>/`), so **New parts** keeps them.
 
 Kids Setup → **Songs** has music for brushing, in the same groups as
 backgrounds. Characters go in a group too (**Group** on a character's
-Details). Each brush plays a random song from the group of the character the
-kid is working on; when that group has no songs (or the character is in no
-group), a random song from **No group**; with none there either, brushing is
-quiet as before. **＋ Add songs** takes several files at once (MP3, M4A, AAC,
+Details). Each kid picks a **theme** from the home screen (**🎵 Choose a
+theme**): the groups that have backgrounds ready, each shown with one of the
+kid's pictures from it. Each brush plays a random song from the kid's theme
+(no theme yet: the group of the character they're working on); when that
+group has no songs, a random song from **No group**; with none there either,
+brushing is quiet as before. **＋ Add songs** takes several files at once (MP3, M4A, AAC,
 OGG, WAV or FLAC, up to 40 MB each); the name comes from the file name and
 can be changed. The song loops if it's shorter than the brush and stops while
 brushing is paused. Songs take turns: each kid hears every song in the group

@@ -262,6 +262,22 @@ input[type='checkbox'] { width: 22px; height: 22px; }
 @keyframes switch-pop { 0% { transform: scale(0.85); } 50% { transform: scale(1.12); } 100% { transform: scale(1); } }
 .brush-song { color: var(--muted); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .brush-buttons { display: flex; gap: 12px; }
+/* The kid's avatar between the camera and the timer, a little in front of
+   both (it doesn't take taps). Portrait: the camera on top, the avatar and
+   the timer side by side under it. */
+.brush-avatar { display: none; }
+.brush-screen.with-avatar { grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.6fr) minmax(0, 0.9fr); grid-template-rows: minmax(0, 1fr); grid-template-areas: 'camera avatar side'; }
+.brush-screen.with-avatar .brush-camera { grid-area: camera; }
+.brush-screen.with-avatar .brush-side { grid-area: side; min-width: 0; }
+.brush-screen.with-avatar .brush-avatar { display: block; grid-area: avatar; position: relative; z-index: 2; pointer-events: none; margin: -20px -6vw; min-height: 0; }
+.brush-avatar .avatar-stage { position: absolute; inset: 0; }
+.brush-avatar .stage-msg { display: none; }
+.brush-screen.with-avatar .mouth-map { width: min(200px, 80%); }
+@media (orientation: portrait) {
+  .brush-screen.with-avatar { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: 'camera camera' 'avatar side'; }
+  .brush-screen.with-avatar .brush-camera { width: min(100%, 44vh); }
+  .brush-screen.with-avatar .brush-avatar { margin: -6vh -4vw -20px -20px; }
+}
 .tracking-info { font-family: ui-monospace, monospace; font-size: 0.85rem; color: var(--muted); background: var(--field); padding: 6px 10px; border-radius: 8px; }
 .test-banner { background: #ffe066; color: #7a4b00; font-weight: 800; padding: 6px 14px; border-radius: 99px; }
 .test-strip {

@@ -17,7 +17,8 @@ export const builtInActions = () => Object.entries(ACTIONS).map(([key, a]) => [k
 // AvatarScene, to make it do things. focus: 'face' to look closely at its face.
 // allowHidden: the look can have pieces a grown-up hid (the parts viewer).
 // onLook(scene): a look is on (after loading, and after each change).
-export default function AvatarStage({ avatar, moves, look, backdrop, auto = true, focus = 'body', allowHidden = false, sceneRef, onLook, className = '' }) {
+// options: more AvatarScene options (actionGap, fitWidth, maxFps, …), read once.
+export default function AvatarStage({ avatar, moves, look, backdrop, auto = true, focus = 'body', allowHidden = false, sceneRef, onLook, options, className = '' }) {
   const holderRef = useRef(null);
   const ownRef = useRef(null);
   const [loading, setLoading] = useState(true);
@@ -25,7 +26,7 @@ export default function AvatarStage({ avatar, moves, look, backdrop, auto = true
 
   useEffect(() => {
     if (!avatar) return undefined;
-    const scene = new AvatarScene(holderRef.current, { auto });
+    const scene = new AvatarScene(holderRef.current, { ...options, auto });
     ownRef.current = scene;
     if (sceneRef) sceneRef.current = scene;
     setLoading(true);

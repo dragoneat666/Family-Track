@@ -32,8 +32,8 @@ export default function KidArea({ profile, onSettings, top }) {
 
   switch (screen.name) {
     case 'brush':
-      // onExit(true): build what they just unlocked; 'characters': pick one to spend credits on.
-      return <Brush profile={profile} onExit={(to) => (to === 'characters' ? go('characters') : to ? go('build') : home())} />;
+      // onExit('characters'): the Backgrounds (or Characters) screen, to spend credits.
+      return <Brush profile={profile} onExit={(to) => (to === 'characters' ? go('characters') : home())} />;
     case 'build':
       return (
         <Build
@@ -80,9 +80,7 @@ export default function KidArea({ profile, onSettings, top }) {
           <KidHome
             profile={profile}
             onBrush={() => go('brush')}
-            onBuild={() => go('build')}
             onCharacters={() => go('characters')}
-            onCharacter={(id) => go('character', { characterId: id })}
             onExercises={() => go('exercises')}
             onChores={() => go('chores')}
             onCredits={() => go('credits')}

@@ -5,9 +5,11 @@ import UpdateBanner from '../UpdateBanner.jsx';
 import { MyDayCard } from '../kids/MyDay.jsx';
 import { money } from '../chores/money.js';
 import { streakLine, creditWord } from '../brush/credits.js';
+import ThemePicker from '../scenes/ThemePicker.jsx';
 
-export default function KidHome({ profile, onBrush, onBuild, onCharacters, onCharacter, onExercises, onChores, onCredits, onAvatar, onWeek, onContacts, onSettings }) {
+export default function KidHome({ profile, onBrush, onCharacters, onExercises, onChores, onCredits, onAvatar, onWeek, onContacts, onSettings }) {
   const [state, setState] = useState(null);
+  const [themes, setThemes] = useState(false); // the theme picker is open
   const [error, setError] = useState('');
   const [chores, setChores] = useState(null);
   useEffect(() => {
@@ -20,10 +22,6 @@ export default function KidHome({ profile, onBrush, onBuild, onCharacters, onCha
     api.get(`/api/kids/${profile.id}/state`).then(setState).catch((e) => setError(e.message));
   }, [profile.id]);
 
-  const c = state?.character;
-  const ready = c?.status === 'ready';
-  const placed = ready ? c.pieces.filter((p) => p.placed).length : 0;
-  const waiting = ready ? c.pieces.filter((p) => p.unlocked && !p.placed).length : 0;
   const credits = state?.credits ?? 0;
   const price = state?.piecePrice ?? 200;
   const canBuy = credits >= price;
@@ -32,9 +30,6 @@ export default function KidHome({ profile, onBrush, onBuild, onCharacters, onCha
   // A grown-up turned the 3D characters off: only backgrounds (picture
   // puzzles) show.
   const puzzlesOnly = state?.buildCharacters === false;
-  // Nothing waiting to build but enough credits for a piece: open the
-  // character's page (where the unlock button is) instead of an empty build.
-  const openBuild = () => (ready && !waiting && c.nextPiece && canBuy && onCharacter ? onCharacter(c.id) : onBuild());
 
   return (
     <div className="kid-home" style={{ '--c': profile.color }}>
@@ -60,29 +55,13 @@ export default function KidHome({ profile, onBrush, onBuild, onCharacters, onCha
             {streakText && <span className="streak-chip">{streakText}</span>}
           </button>
 
-          {ready ? (
-            <button className="big-action build" onClick={openBuild}>
-              <span className="big-emoji">{c.kind === 'scene' ? '🖼️' : c.kind === 'dress' ? '👗' : '🤖'}</span>
-              <span className="big-label">{c.complete
-                ? (c.kind === 'scene' ? `Look at ${c.name}` : `Play with ${c.name}`)
-                : `${c.kind === 'scene' ? 'Put together' : c.kind === 'dress' ? 'Dress up' : 'Build'} ${c.name}`}</span>
-              <span className="progress"><i style={{ width: `${(placed / Math.max(1, c.pieces.length)) * 100}%` }} /></span>
-              <span className="small">{placed} of {c.pieces.length} pieces</span>
-              {waiting > 0 && <span className="badge new">{waiting === 1 ? 'New piece!' : `${waiting} new pieces!`}</span>}
-              {canBuy && <span className="streak-chip">🪙 {creditWord(credits)} to spend</span>}
-            </button>
-          ) : c?.status === 'processing' ? (
-            <div className="big-action disabled">
-              <span className="big-emoji">🧩</span>
-              <span className="big-label">Getting your build ready…</span>
-            </div>
-          ) : onCharacters && (
-            <button className="big-action build" onClick={onCharacters}>
-              <span className="big-emoji">🧩</span>
-              <span className="big-label">{puzzlesOnly ? 'Pick a background to unlock!' : 'Pick a character to unlock!'}</span>
-              {canBuy && <span className="streak-chip">🪙 {creditWord(credits)} to spend</span>}
-            </button>
-          )}
+          {/* The theme picks the songs they brush to. Pieces are bought and
+              put together on the Backgrounds screen. */}
+          <button className="big-action build" onClick={() => setThemes(true)}>
+            <span className="big-emoji">🎵</span>
+            <span className="big-label">{state.theme ? `Theme: ${state.theme.name}` : 'Choose a theme'}</span>
+            <span className="small">{state.theme ? 'Tap to change your brushing songs' : 'It picks the songs you brush to'}</span>
+          </button>
 
           {onCredits && (
             <button className="big-action credits" onClick={onCredits}>
@@ -108,6 +87,7 @@ export default function KidHome({ profile, onBrush, onBuild, onCharacters, onCha
             <button className="big-action characters" onClick={onCharacters}>
               <span className="big-emoji">{puzzlesOnly ? '🖼️' : '⭐'}</span>
               <span className="big-label">{puzzlesOnly ? 'Backgrounds' : 'Characters'}</span>
+              {canBuy && <span className="streak-chip">🪙 {creditWord(credits)} to spend</span>}
             </button>
           )}
 
@@ -128,6 +108,10 @@ export default function KidHome({ profile, onBrush, onBuild, onCharacters, onCha
         </div>
       )}
       </div>
+      {themes && (
+        <ThemePicker profile={profile} current={state?.theme} onClose={() => setThemes(false)}
+          onPicked={(theme) => { setState((s) => ({ ...s, theme })); setThemes(false); }} />
+      )}
     </div>
   );
 }

@@ -226,7 +226,7 @@ function kidState(profileId) {
   const nextCreditAt = profile.isTest ? null : nextCreditTime(profileId);
   const settings = getSettings();
   // buildCharacters: whether the 3D characters show (else only picture puzzles).
-  const base = { profile, brushedToday, brushesToday, puzzleLevel, background, streak, credits, nextCreditAt, piecePrice: settings.piecePrice, todayList: todayProgress(profileId), week: weekFor(profileId), hasAvatar: hasAvatars(), buildCharacters: settings.characters };
+  const base = { profile, brushedToday, brushesToday, puzzleLevel, background, theme: kidTheme(row), streak, credits, nextCreditAt, piecePrice: settings.piecePrice, todayList: todayProgress(profileId), week: weekFor(profileId), hasAvatar: hasAvatars(), buildCharacters: settings.characters };
   if (!c || c.status !== 'ready') {
     return { ...base, character: c ? { id: c.id, name: c.name, status: c.status } : null };
   }
@@ -337,6 +337,39 @@ app.put('/api/kids/:id/background', (req, res) => {
   res.json({ background: kidBackground(profileRow(row.id)) });
 });
 
+// Themes: the groups that have puzzles (backgrounds) ready. A kid's theme
+// picks the songs they brush to.
+const themeRows = () => db.prepare(`
+  SELECT g.id, g.name, (SELECT COUNT(*) FROM songs s WHERE s.group_id = g.id) AS songs FROM scene_groups g
+  WHERE EXISTS (SELECT 1 FROM characters c WHERE c.group_id = g.id AND c.kind = 'scene' AND c.status = 'ready')
+  ORDER BY g.name COLLATE NOCASE`).all();
+function kidTheme(row) {
+  const g = row.theme_id && db.prepare('SELECT id, name FROM scene_groups WHERE id = ?').get(row.theme_id);
+  return g ? { id: g.id, name: g.name } : null;
+}
+
+// Each theme with a picture for it: one of its backgrounds the kid finished,
+// or else the one they've put the most pieces in (as far as they've got).
+app.get('/api/kids/:id/themes', (req, res) => {
+  const row = profileRow(Number(req.params.id));
+  const themes = themeRows().map((t) => {
+    const scenes = db.prepare("SELECT * FROM characters WHERE group_id = ? AND kind = 'scene' AND status = 'ready' ORDER BY id").all(t.id)
+      .map((c) => kidCharacter(row.id, c));
+    const placed = (c) => c.pieces.filter((p) => p.placed).length;
+    const picture = scenes.find((c) => c.complete) || scenes.reduce((a, b) => (placed(b) > placed(a) ? b : a));
+    return { ...t, picture };
+  });
+  res.json({ themes, theme: kidTheme(row) });
+});
+
+app.put('/api/kids/:id/theme', (req, res) => {
+  const row = profileRow(Number(req.params.id));
+  const id = Number(req.body?.themeId);
+  if (!themeRows().some((t) => t.id === id)) throw httpError(400, 'Pick one of the themes');
+  db.prepare('UPDATE profiles SET theme_id = ? WHERE id = ?').run(id, row.id);
+  res.json({ theme: kidTheme(profileRow(row.id)) });
+});
+
 // Kids pick their own character (grown-ups can still set it in Accounts).
 app.put('/api/kids/:id/character', (req, res) => {
   const profileId = profileRow(Number(req.params.id)).id;
@@ -348,14 +381,15 @@ app.put('/api/kids/:id/character', (req, res) => {
 
 app.get('/api/kids/:id/state', (req, res) => res.json(kidState(Number(req.params.id))));
 
-// A song to brush to: from the group of the character the kid is working
-// on, or (none there) from the songs in no group. null: none. Songs take
+// A song to brush to: from the kid's theme (no theme: the group of the
+// character they're working on), or (none there) from the songs in no group.
+// null: none. Songs take
 // turns: a random one this kid hasn't had yet this time round, and when
 // they've had them all, a new round (never the last one again first, unless
 // it's the only song).
 app.get('/api/kids/:id/brush-song', (req, res) => {
   const p = profileRow(Number(req.params.id));
-  const groupId = activeCharacter(p.id)?.group_id ?? null;
+  const groupId = kidTheme(p)?.id ?? activeCharacter(p.id)?.group_id ?? null;
   const inGroup = groupId ? db.prepare('SELECT * FROM songs WHERE group_id = ?').all(groupId) : [];
   const pool = inGroup.length ? groupId : 0;
   const songs = inGroup.length ? inGroup : db.prepare('SELECT * FROM songs WHERE group_id IS NULL').all();
@@ -491,7 +525,7 @@ function unlockStep(profileId, step, date) {
 
 // A kid spends piecePrice credits on the next piece (or, in dress up, the
 // next run of body parts) of any character or background. That one becomes the
-// character they're working on (the home screen's, and the songs' group).
+// character they're working on.
 app.post('/api/kids/:id/unlock', (req, res) => {
   const profileId = profileRow(Number(req.params.id)).id;
   const c = characterRow(Number(req.body?.characterId));
@@ -947,12 +981,13 @@ parent.put('/scene-groups/:id', (req, res) => {
 });
 
 // Deleting a group keeps its backgrounds, characters and songs (and the
-// kids' progress): they just have no group.
+// kids' progress): they just have no group. Kids with it as their theme have none.
 parent.delete('/scene-groups/:id', (req, res) => {
   const id = Number(req.params.id);
   db.transaction(() => {
     db.prepare('UPDATE characters SET group_id = NULL WHERE group_id = ?').run(id);
     db.prepare('UPDATE songs SET group_id = NULL WHERE group_id = ?').run(id);
+    db.prepare('UPDATE profiles SET theme_id = NULL WHERE theme_id = ?').run(id);
     db.prepare('DELETE FROM scene_groups WHERE id = ?').run(id);
   })();
   res.json({ ok: true });

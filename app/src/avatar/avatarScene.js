@@ -32,15 +32,21 @@ const ARM_SIDES = [['leftShoulder', ['leftLowerArm', 'leftHand']], ['rightShould
 
 export class AvatarScene {
   // options: auto (random actions now and then, default true), onAction(label)
-  // when something starts, turn (swipe to turn it, default true)
-  constructor(container, { auto = true, turn = true, onAction } = {}) {
+  // when something starts, turn (swipe to turn it, default true), actionGap
+  // ([min, max] seconds between random actions), fitWidth (room at the sides,
+  // in its heights: less lets it stand taller in a narrow space), maxFps (draw
+  // less often, to leave the tablet time for other things, like the brushing
+  // camera), maxPixelRatio.
+  constructor(container, { auto = true, turn = true, onAction, actionGap = [8, 18], fitWidth = 1, maxFps = 0, maxPixelRatio = 1.5 } = {}) {
     this.container = container;
     this.auto = auto;
     this.onAction = onAction;
+    this.actionGap = actionGap;
+    this.fitWidth = fitWidth;
     this.clock = new THREE.Clock();
     this.t = 0;
     const renderer = new THREE.WebGLRenderer({ antialias: window.devicePixelRatio < 2, alpha: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxPixelRatio));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.domElement.style.touchAction = 'none';
     container.appendChild(renderer.domElement);
@@ -94,10 +100,16 @@ export class AvatarScene {
     this.idleMove = null;
     this.fitted = new WeakMap(); // move -> { key, ok } (fits)
     this.action = null; // { label, duration, start, face, pose(t, p) }
-    this.nextAction = between(5, 9);
+    this.nextAction = between(Math.min(5, actionGap[0]), Math.min(9, actionGap[1]));
     this.blink = { next: between(1.5, 4), at: -1 };
     this.look = { now: 0, to: 0, next: between(2, 5) };
-    renderer.setAnimationLoop(() => this.frame());
+    const frameMs = maxFps > 0 ? 1000 / maxFps : 0;
+    let last = 0;
+    renderer.setAnimationLoop((now) => {
+      if (frameMs && now - last < frameMs - 4) return;
+      last = now;
+      this.frame();
+    });
   }
 
   async load(url, headers) {
@@ -304,7 +316,7 @@ export class AvatarScene {
     }
     if (!this.fits(src)) return false;
     this.action = { ...src, start: this.t };
-    this.nextAction = this.t + src.duration + between(8, 18);
+    this.nextAction = this.t + src.duration + between(...this.actionGap);
     this.onAction?.(src.label);
     return true;
   }
@@ -376,7 +388,7 @@ export class AvatarScene {
       // Room above and around it for jumping and stretching.
       const tanHalf = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
       const visH = this.height * 1.32;
-      const dist = Math.max(visH / (2 * tanHalf), (this.height * 1.0) / (2 * tanHalf * this.camera.aspect));
+      const dist = Math.max(visH / (2 * tanHalf), (this.height * this.fitWidth) / (2 * tanHalf * this.camera.aspect));
       this.camera.position.set(0, this.height * 0.58, dist);
       this.camera.lookAt(0, this.height * 0.56, 0);
       this.camera.near = dist / 50;

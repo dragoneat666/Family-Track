@@ -13,7 +13,7 @@ import { creditWord } from '../brush/credits.js';
 const KIND = {
   build: { emoji: '🤖', verb: 'Build', doing: 'Building now' },
   dress: { emoji: '👗', verb: 'Dress up', doing: 'Dressing up now' },
-  scene: { emoji: '🖼️', verb: 'Put together', doing: 'Putting it together now' }
+  scene: { emoji: '🖼️', verb: 'Put together' }
 };
 const kindOf = (c) => KIND[c.kind] ?? KIND.build;
 const counts = (c) => ({
@@ -49,7 +49,7 @@ function Badge({ c }) {
   const { placed, waiting, total } = counts(c);
   if (c.complete) return <span className="char-badge done">{c.kind === 'scene' ? '⭐ Finished!' : '⭐ Unlocked!'}</span>;
   if (waiting) return <span className="char-badge new">{waiting === 1 ? 'New piece!' : `${waiting} new pieces!`}</span>;
-  if (c.active) return <span className="char-badge active">{kindOf(c).doing}</span>;
+  if (c.active && c.kind !== 'scene') return <span className="char-badge active">{kindOf(c).doing}</span>;
   return <span className="char-badge locked">🔒 {placed ? `${placed} of ${total}` : 'Locked'}</span>;
 }
 
@@ -98,7 +98,7 @@ export function Characters({ profile, onExit, onOpen }) {
 function Tile({ c, onOpen }) {
   const { placed, total } = counts(c);
   return (
-    <button className={`char-tile${c.active ? ' active' : ''}${c.complete ? ' done' : ''}${c.kind === 'scene' ? ' scene' : ''}`} onClick={() => onOpen(c.id)}>
+    <button className={`char-tile${c.active && c.kind !== 'scene' ? ' active' : ''}${c.complete ? ' done' : ''}${c.kind === 'scene' ? ' scene' : ''}`} onClick={() => onOpen(c.id)}>
       <Picture character={c} />
       <span className="char-name">{kindOf(c).emoji} {c.name}</span>
       {!c.complete && placed > 0 && <span className="progress"><i style={{ width: `${(placed / Math.max(1, total)) * 100}%` }} /></span>}
@@ -213,9 +213,9 @@ export function CharacterDetail({ profile, characterId, onExit, onBuild }) {
                   {k.emoji} {k.verb} {c.name}
                 </button>
                 {credits < price && c.nextPiece && <p className="muted small">{price - credits} more credits to unlock the next piece: brush your teeth and do your daily list!</p>}
-                {c.active
-                  ? <p className="char-active">✓ {scene ? 'Working on this one' : 'Your character now'}</p>
-                  : <button className="btn" onClick={makeActive} disabled={saving}>⭐ {scene ? 'Work on this one' : 'Set as my character'}</button>}
+                {!scene && (c.active
+                  ? <p className="char-active">✓ Your character now</p>
+                  : <button className="btn" onClick={makeActive} disabled={saving}>⭐ Set as my character</button>)}
               </>
             )}
           </div>

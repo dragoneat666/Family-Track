@@ -5,13 +5,16 @@ import { num, weekLine } from '../credits/data.js';
 import { openCamera, startTracker } from '../brush/tracker.js';
 import { drawOverlay } from '../brush/overlay.js';
 import { brushSong } from '../brush/song.js';
+import AvatarStage from '../avatar/AvatarStage.jsx';
 
 // The brushing session. The countdown only moves while the camera sees the
 // kid actually brushing; otherwise it simply waits. Then, once a day in the
 // evening (the server says how long: /floss), the camera turns off and a
 // plain flossing timer runs, top teeth then bottom, with the song still
-// playing. In test mode (from the
-// parent area) nothing is saved and the tracking numbers are always shown.
+// playing. The kid's avatar stands between the camera and the timer (a
+// little in front of both), going from one move to the next. In test mode
+// (from the parent area) nothing is saved and the tracking numbers are
+// always shown.
 
 // The main time is split evenly over these, in this order (30 s each with
 // the usual 2 minutes), then the fronts.
@@ -25,6 +28,10 @@ const SWITCH_MS = 5000; // how long "Switch!" stays up (in brushing time)
 const FLOSS_CHEERS = ['Gently up and down!', 'Hug each tooth with the floss!', 'Get in between every tooth!', 'Nice and gentle!', 'Don\'t forget the back teeth!'];
 const CHEERS = ['You\'re doing great!', 'Little circles!', 'Keep it up!', 'Sparkly teeth coming up!', 'Nice and gentle!', 'Brush brush brush!'];
 const GRACE_MS = 900; // a short stop doesn't pause right away
+// The avatar keeps doing things (a short break between moves), stands tall in
+// its narrow space, and is drawn at most 30 times a second so the camera's
+// brushing check keeps up.
+const AVATAR_OPTIONS = { actionGap: [1, 2.5], fitWidth: 0.6, maxFps: 30, maxPixelRatio: 1 };
 const MAX_LOG = 8000; // tracker checks kept for the brush's numbers log
 
 export default function Brush({ profile, testMode = false, onExit }) {
@@ -51,6 +58,16 @@ export default function Brush({ profile, testMode = false, onExit }) {
   const [result, setResult] = useState(null);
   const songRef = useRef(null); // { audio, name } once loaded
   const [songName, setSongName] = useState('');
+  const [avatar, setAvatar] = useState(null); // { avatar, moves, look }: the kid's own
+
+  // The kid's avatar in their look, if they have one (brushing goes on without it).
+  useEffect(() => {
+    if (!profile?.id) return;
+    api.get(`/api/avatars?kid=${profile.id}`).then((d) => {
+      const a = d.avatars.find((x) => x.id === d.chosen);
+      if (a) setAvatar({ avatar: a, moves: d.moves, look: d.looks?.[a.id] || null });
+    }).catch(() => { /* no avatar this time */ });
+  }, [profile?.id]);
 
   const mainMs = (settings?.mainSeconds ?? 120) * 1000;
   const frontMs = (settings?.frontSeconds ?? 15) * 1000;
@@ -275,7 +292,7 @@ export default function Brush({ profile, testMode = false, onExit }) {
     );
   }
 
-  if (phase === 'done') return <BrushResult result={result} profile={profile} testMode={testMode} onExit={onExit} />;
+  if (phase === 'done') return <BrushResult result={result} testMode={testMode} onExit={onExit} />;
 
   const inFront = brushedMs >= mainMs;
   const zoneIndex = Math.min(3, Math.floor(brushedMs / (mainMs / 4)));
@@ -308,7 +325,7 @@ export default function Brush({ profile, testMode = false, onExit }) {
   else message = CHEERS[cheer % CHEERS.length];
 
   return (
-    <div className={`brush-screen ${pause && phase === 'brushing' ? 'is-paused' : ''}`}>
+    <div className={`brush-screen${pause && phase === 'brushing' ? ' is-paused' : ''}${avatar ? ' with-avatar' : ''}`}>
       <div className="brush-camera">
         <div className="mirror">
           <video ref={videoRef} playsInline muted autoPlay />
@@ -321,6 +338,12 @@ export default function Brush({ profile, testMode = false, onExit }) {
             strokeDashoffset={2 * Math.PI * R * (1 - pct)} transform="rotate(-90 50 50)" />
         </svg>
       </div>
+
+      {avatar && (
+        <div className="brush-avatar">
+          <AvatarStage avatar={avatar.avatar} moves={avatar.moves} look={avatar.look} options={AVATAR_OPTIONS} />
+        </div>
+      )}
 
       <div className="brush-side">
         {testMode && <div className="test-banner">Test mode — nothing is saved</div>}
@@ -365,9 +388,7 @@ function MouthMap({ zone }) {
   );
 }
 
-function BrushResult({ result, profile, testMode, onExit }) {
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
+function BrushResult({ result, testMode, onExit }) {
   if (testMode) {
     return (
       <div className="center-screen">
@@ -393,27 +414,11 @@ function BrushResult({ result, profile, testMode, onExit }) {
     );
   }
   const st = result.state;
-  const c = st?.character;
   const credits = result.credits ?? st?.credits ?? 0;
   const price = st?.piecePrice ?? 200;
   const canBuy = credits >= price;
   const line = streakLine(st?.streak);
   const when = result.item === 'brush_am' ? 'morning' : 'evening';
-  // Enough credits and a next piece on the character they're working on:
-  // one tap unlocks it and goes to build it.
-  const canUnlock = canBuy && c?.status === 'ready' && !!c.nextPiece;
-
-  async function unlock() {
-    setBusy(true);
-    setErr('');
-    try {
-      await api.post(`/api/kids/${profile.id}/unlock`, { characterId: c.id });
-      onExit(true);
-    } catch (e) {
-      setErr(e.message);
-      setBusy(false);
-    }
-  }
 
   return (
     <div className="center-screen">
@@ -431,14 +436,10 @@ function BrushResult({ result, profile, testMode, onExit }) {
         {line && <p className="small">{line}</p>}
         {!result.weekBonus && result.item === 'brush_pm' && weekLine(st?.week) && <p className="small">{weekLine(st.week)}</p>}
         <p>You have <b>{creditWord(credits)}</b>{canBuy ? ' to spend on pieces.' : `. A piece is ${num(price)}.`}</p>
-        {canUnlock && (
-          <button className="btn primary big" onClick={unlock} disabled={busy}>🔓 Unlock {c.kind === 'scene' ? 'a piece of' : `the ${c.nextPiece} for`} {c.name}</button>
-        )}
         {canBuy && (
-          <button className={`btn big${canUnlock ? '' : ' primary'}`} onClick={() => onExit('characters')} disabled={busy}>{st?.buildCharacters === false ? '🖼️ Pick a background' : '⭐ Pick a character'}</button>
+          <button className="btn primary big" onClick={() => onExit('characters')}>{st?.buildCharacters === false ? '🖼️ Pick a background' : '⭐ Pick a character'}</button>
         )}
         <button data-back className={canBuy ? 'btn link' : 'btn primary big'} onClick={() => onExit(false)}>{canBuy ? 'Later' : 'OK'}</button>
-        {err && <p className="error">{err}</p>}
       </div>
     </div>
   );

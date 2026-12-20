@@ -745,7 +745,16 @@ const MIGRATIONS = [
     price INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     PRIMARY KEY (profile_id, avatar_id, slot, option)
-  );`
+  );`,
+  // A kid's theme (a group: "Transformers") picks the songs they brush to,
+  // instead of the group of the puzzle they're working on. Each kid starts on
+  // that puzzle's group, so their songs stay the same until they pick (a 3D
+  // character's group isn't a theme: its songs still come from it, as before).
+  `
+  ALTER TABLE profiles ADD COLUMN theme_id INTEGER REFERENCES scene_groups(id) ON DELETE SET NULL;
+  UPDATE profiles SET theme_id = (SELECT c.group_id FROM profile_characters pc JOIN characters c ON c.id = pc.character_id
+    WHERE pc.profile_id = profiles.id AND pc.active = 1 AND c.kind = 'scene');
+  `
 ];
 
 const current = db.prepare('PRAGMA user_version').get().user_version;
