@@ -380,6 +380,9 @@ checks it and says if a material it names isn't in the avatar. In
   screen (the parts viewer lists them), and an added idle move that fails
   gives way to the built-in standing about.
 
+A parts list holds up to 20 colors, 20 slots and 60 options per slot. The
+upload warns and names what it had to leave out when a list is longer.
+
 Any slot can have `focus: "face"` or `"body"`: what the creator shows on its
 tab (the face close up, or the whole avatar). Without it, a slot with
 `onlyWith` colors (clothes) shows the whole avatar and other slots the face.

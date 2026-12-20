@@ -296,7 +296,24 @@ function saveParts(avatarId, zipFile) {
   fs.renameSync(tmp, dir);
   db.prepare('UPDATE avatars SET parts = ?, parts_version = MAX(parts_version + 1, ?) WHERE id = ?').run(JSON.stringify(parts), now(), avatarId);
   const missing = missingMaterials(avatarId, parts);
-  return missing.length ? [`This avatar has no part named ${missing.join(', ')}: those choices won’t change anything.`] : [];
+  return [...leftOut(raw), ...(missing.length ? [`This avatar has no part named ${missing.join(', ')}: those choices won’t change anything.`] : [])];
+}
+
+// What cleanParts had to leave out because a list was too long, named so
+// nothing goes missing without the grown-up knowing.
+function leftOut(raw) {
+  const list = (a) => (Array.isArray(a) ? a : []);
+  const names = (a) => a.map((x) => String(x?.label || x?.id || '?')).join(', ');
+  const out = [];
+  const colors = list(raw.colors);
+  if (colors.length > 20) out.push(`Only 20 colors fit, and this parts list has ${colors.length}. Left out: ${names(colors.slice(20))}.`);
+  const slots = list(raw.slots);
+  if (slots.length > 20) out.push(`Only 20 tabs fit, and this parts list has ${slots.length}. Left out: ${names(slots.slice(20))}.`);
+  for (const s of slots.slice(0, 20)) {
+    const options = list(s?.options);
+    if (options.length > 60) out.push(`Only 60 choices fit on ${s.label || s.id}. Left out: ${names(options.slice(60))}.`);
+  }
+  return out;
 }
 
 // A kid's look checked against the parts set: only real colors and choices.
