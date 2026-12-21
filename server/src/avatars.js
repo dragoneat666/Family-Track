@@ -8,6 +8,7 @@ import { httpError, requireAdult } from './auth.js';
 import { DATA_DIR, TMP_DIR } from './config.js';
 import { processMotion, glbAnimations, niceName, cleanObjectName, characterDir } from './assets.js';
 import { readZip } from './zip.js';
+import { logEvent } from './log.js';
 
 // Avatars: each kid's own character, a VRM model made in VRoid Studio
 // (grown-ups add them in Kids Setup -> Avatars; kids pick one on their Avatar
@@ -439,6 +440,7 @@ avatarsRouter.put('/kid/:kid/look', (req, res) => {
     // What they wear is theirs: a free piece stays theirs if a price is set later.
     for (const [s, o] of worn) db.prepare('INSERT OR IGNORE INTO avatar_owned (profile_id, avatar_id, slot, option) VALUES (?, ?, ?, ?)').run(kid.id, a.id, s.id, o.id);
   })();
+  logEvent('avatar look saved', { kid: kid.id, avatar: a.id, wearing: worn.map(([s, o]) => `${s.id}/${o.id}`).join(',') }, req);
   res.json(listing(kid.id));
 });
 
@@ -461,6 +463,7 @@ avatarsRouter.post('/kid/:kid/buy', (req, res) => {
     db.prepare('INSERT INTO avatar_owned (profile_id, avatar_id, slot, option, price) VALUES (?, ?, ?, ?, ?)').run(kid.id, a.id, s.id, o.id, o.price);
     db.prepare("INSERT INTO brush_credits (profile_id, amount, kind, note) VALUES (?, ?, 'avatar', ?)").run(kid.id, -o.price, `${o.label} for ${a.name}`);
   })();
+  logEvent('credits', { kid: kid.id, amount: -o.price, kind: 'avatar', avatar: a.id, piece: `${s.id}/${o.id}`, total: creditsOf(kid.id) }, req);
   res.json(listing(kid.id));
 });
 
@@ -470,6 +473,7 @@ avatarsRouter.put('/kid/:kid', (req, res) => {
   if (!req.account.is_parent && req.account.id !== kid.id) throw httpError(403, "That's someone else's");
   const a = avatarRow(req.body?.avatarId);
   db.prepare('UPDATE profiles SET avatar_id = ? WHERE id = ?').run(a.id, kid.id);
+  logEvent('avatar picked', { kid: kid.id, avatar: a.id }, req);
   res.json(listing(kid.id));
 });
 

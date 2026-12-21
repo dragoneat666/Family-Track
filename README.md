@@ -125,6 +125,29 @@ To go back to one, stop the server and put it in place of
 `data/family-track.db`. The 3D files and voice recordings (`data/characters`)
 are not in it.
 
+**Logs:** the server writes a line for each thing worth knowing later to its
+output (`docker logs family-track`) and to `data/logs/YYYY-MM-DD.log`, kept
+60 days (a new server version starts a fresh `docker logs`, the files stay).
+Ids only, never names or anything typed: `kid=3` is account 3, `device=5` is
+device 5 in Settings → Devices, `by=` the account that did it. Each line
+starts with the date and time.
+
+- **Brushing**: `brush start` (theme, song), `brush done` (brushed, paused,
+  pauses and why: face / motion / moving seconds, flossed, which brushing it
+  counted for) and `brush numbers saved` (the tracker file in
+  `data/brush-logs`; the only trace of a brush stopped in its first 10
+  seconds).
+- **Credits**: every one earned, given, spent (puzzle pieces, avatar pieces)
+  or taken back, with the kid's new total.
+- **Avatars and puzzles**: looks saved, avatars, themes and backgrounds
+  picked, puzzle pieces placed.
+- **Downloads** of 1 MB or more (an avatar file, a move, a song, the app):
+  a tablet that kept the file doesn't ask again, so a line means it really
+  downloaded it.
+- **Every change** anyone makes (any request that isn't a plain read), slow
+  answers (5 s or more), server errors, sign-ins, new devices, wrong PINs and
+  lockouts, settings changes, and the nightly backup.
+
 ## The Android app
 
 Install it from the server: open `http://<server>:14200/download` in the

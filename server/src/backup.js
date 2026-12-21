@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { db } from './db.js';
+import { logEvent } from './log.js';
 import { DATA_DIR } from './config.js';
 
 // A full copy of the database every night (and when the server starts, if
@@ -37,9 +38,10 @@ export function backUpNow() {
 function backUp() {
   try {
     const file = backUpNow();
-    console.log(`Database backed up: ${path.basename(file)} (${Math.round(fs.statSync(file).size / 1024)} KB)`);
+    logEvent('database backed up', { file: path.basename(file), size: `${Math.round(fs.statSync(file).size / 1024)}KB` });
   } catch (e) {
     console.error('Database backup failed:', e);
+    logEvent('database backup FAILED', { error: e.message });
   }
 }
 

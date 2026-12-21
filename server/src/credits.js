@@ -2,6 +2,7 @@ import express from 'express';
 import { db, getSettings } from './db.js';
 import { httpError, requireAdult } from './auth.js';
 import { today } from './config.js';
+import { logEvent } from './log.js';
 import { fromDay, dayKey } from './weeks.js';
 
 // Credits: what the kids earn and spend.
@@ -112,6 +113,15 @@ export function nextCreditTime(profileId, settings = getSettings()) {
 function addCredit(profileId, amount, kind, { sessionId = null, markId = null, day = null, note = null, by = null } = {}) {
   db.prepare('INSERT INTO brush_credits (profile_id, amount, kind, session_id, mark_id, day, note, by_account) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
     .run(profileId, amount, kind, sessionId, markId, day, note, by);
+  logEvent('credits', { kid: profileId, amount: amount > 0 ? `+${amount}` : amount, kind, session: sessionId, mark: markId, day, by, total: creditsOf(profileId) });
+}
+
+// Takes credits back (a tick undone, a bonus no longer earned), a log line each.
+function dropCredits(profileId, why, where, ...args) {
+  for (const r of db.prepare(`SELECT id, amount, kind FROM brush_credits WHERE ${where}`).all(...args)) {
+    db.prepare('DELETE FROM brush_credits WHERE id = ?').run(r.id);
+    logEvent('credits taken back', { kid: profileId, amount: -r.amount, kind: r.kind, why, total: creditsOf(profileId) });
+  }
 }
 
 // The streak bonus, if this brush (the last counted one) is a 4th (8th...)
@@ -171,9 +181,9 @@ function markDone(kid, item, day, { source, by, sessionId = null }) {
 // Untick: its credits go, and so does a brush a grown-up gave for it (with
 // any streak bonus that brush earned).
 function clearMark(kid, m) {
-  db.prepare('DELETE FROM brush_credits WHERE mark_id = ?').run(m.id);
+  dropCredits(kid.id, 'unticked', 'mark_id = ?', m.id);
   if (m.session_id && db.prepare('SELECT manual FROM brush_sessions WHERE id = ?').get(m.session_id)?.manual) {
-    db.prepare('DELETE FROM brush_credits WHERE session_id = ?').run(m.session_id);
+    dropCredits(kid.id, 'unticked', 'session_id = ?', m.session_id);
     db.prepare('DELETE FROM brush_sessions WHERE id = ?').run(m.session_id);
   }
   db.prepare('DELETE FROM daily_marks WHERE id = ?').run(m.id);
@@ -195,7 +205,7 @@ function settleDay(kid, day) {
     addCredit(kid.id, amount, 'day', { day });
     return amount;
   }
-  if (!all && have.length) db.prepare("DELETE FROM brush_credits WHERE profile_id = ? AND kind = 'day' AND day = ?").run(kid.id, day);
+  if (!all && have.length) dropCredits(kid.id, 'day list not all done now', "profile_id = ? AND kind = 'day' AND day = ?", kid.id, day);
   return 0;
 }
 
@@ -224,7 +234,7 @@ function settleWeeks(kid, from) {
       addCredit(kid.id, amount, 'week', { day: d });
       gained += amount;
     } else if (!due && have) {
-      db.prepare('DELETE FROM brush_credits WHERE id = ?').run(have.id);
+      dropCredits(kid.id, 'week not all done now', 'id = ?', have.id);
     }
   }
   return gained;
@@ -598,7 +608,7 @@ creditsRouter.get('/:kid/history', (req, res) => res.json({ credits: creditsOf(r
 
 // Undo a give or take.
 creditsRouter.delete('/:kid/adjust/:id', requireAdult, (req, res) => {
-  db.prepare("DELETE FROM brush_credits WHERE id = ? AND profile_id = ? AND kind IN ('given', 'taken') AND mark_id IS NULL AND session_id IS NULL")
-    .run(Number(req.params.id), req.kid.id);
+  dropCredits(req.kid.id, 'give or take undone', "id = ? AND profile_id = ? AND kind IN ('given', 'taken') AND mark_id IS NULL AND session_id IS NULL",
+    Number(req.params.id), req.kid.id);
   res.json({ credits: creditsOf(req.kid.id), history: history(req.kid) });
 });

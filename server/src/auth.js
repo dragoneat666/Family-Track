@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { db } from './db.js';
+import { logEvent } from './log.js';
 
 // Accounts and devices:
 //  - Grown-up accounts each have their own PIN. Kid accounts have none.
@@ -38,10 +39,12 @@ const failures = new Map();
 function guard(ip, ok) {
   const f = failures.get(ip);
   if (f && f.count >= 5 && Date.now() - f.last < 10 * 60 * 1000) {
+    logEvent('PIN locked out', { ip });
     throw httpError(429, 'Too many wrong PINs. Try again in 10 minutes.');
   }
   if (!ok()) {
     failures.set(ip, { count: (f?.count || 0) + 1, last: Date.now() });
+    logEvent('wrong PIN', { ip, tries: failures.get(ip).count });
     throw httpError(401, 'Wrong PIN');
   }
   failures.delete(ip);
@@ -57,8 +60,9 @@ export function checkAnyAdultPin(pin, ip) {
 
 export function createDevice(name, profileId) {
   const token = crypto.randomBytes(32).toString('base64url');
-  db.prepare('INSERT INTO devices (name, token_hash, profile_id) VALUES (?, ?, ?)')
+  const r = db.prepare('INSERT INTO devices (name, token_hash, profile_id) VALUES (?, ?, ?)')
     .run(String(name || 'Device').slice(0, 60), sha256(token), profileId ?? null);
+  logEvent('new device signed in', { device: Number(r.lastInsertRowid), account: profileId ?? undefined });
   return token;
 }
 

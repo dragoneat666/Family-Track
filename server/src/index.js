@@ -30,10 +30,12 @@ import {
 } from './credits.js';
 import { avatarsRouter, hasAvatars } from './avatars.js';
 import { startBackups } from './backup.js';
+import { logEvent, requestLog } from './log.js';
 
 const VERSION = process.env.APP_VERSION || 'dev';
 const app = express();
 app.set('trust proxy', false);
+app.use(requestLog);
 app.use(express.json({ limit: '1mb' }));
 
 // The Android app runs from its own origin (http://localhost) and calls this
@@ -102,6 +104,7 @@ app.post('/api/sign-in', optionalDevice, (req, res) => {
   let token = null;
   if (req.device) {
     db.prepare("UPDATE devices SET profile_id = ?, last_seen_at = datetime('now') WHERE id = ?").run(target.id, req.device.id);
+    logEvent('signed in', { account: target.id, device: req.device.id });
   } else {
     token = createDevice(req.body.deviceName, target.id);
   }
@@ -334,6 +337,7 @@ app.put('/api/kids/:id/background', (req, res) => {
     if (!sceneDone(row.id, c.id)) throw httpError(400, `Finish the ${c.name} puzzle first`);
   }
   db.prepare('UPDATE profiles SET background_id = ? WHERE id = ?').run(id, row.id);
+  logEvent('background picked', { kid: row.id, background: id ?? 'none' }, req);
   res.json({ background: kidBackground(profileRow(row.id)) });
 });
 
@@ -367,6 +371,7 @@ app.put('/api/kids/:id/theme', (req, res) => {
   const id = Number(req.body?.themeId);
   if (!themeRows().some((t) => t.id === id)) throw httpError(400, 'Pick one of the themes');
   db.prepare('UPDATE profiles SET theme_id = ? WHERE id = ?').run(id, row.id);
+  logEvent('theme picked', { kid: row.id, theme: id }, req);
   res.json({ theme: kidTheme(profileRow(row.id)) });
 });
 
@@ -393,7 +398,10 @@ app.get('/api/kids/:id/brush-song', (req, res) => {
   const inGroup = groupId ? db.prepare('SELECT * FROM songs WHERE group_id = ?').all(groupId) : [];
   const pool = inGroup.length ? groupId : 0;
   const songs = inGroup.length ? inGroup : db.prepare('SELECT * FROM songs WHERE group_id IS NULL').all();
-  if (!songs.length) return res.json({ song: null });
+  if (!songs.length) {
+    logEvent('brush start', { kid: p.id, theme: groupId ?? 'none', song: 'none' }, req);
+    return res.json({ song: null });
+  }
   const song = db.transaction(() => {
     const had = new Set(db.prepare('SELECT song_id FROM song_rotation WHERE profile_id = ? AND pool = ?').all(p.id, pool).map((r) => r.song_id));
     let left = songs.filter((s) => !had.has(s.id));
@@ -408,6 +416,7 @@ app.get('/api/kids/:id/brush-song', (req, res) => {
     db.prepare('UPDATE profiles SET last_song_id = ? WHERE id = ?').run(s.id, p.id);
     return s;
   })();
+  logEvent('brush start', { kid: p.id, theme: groupId ?? 'none', song: song.id }, req);
   res.json({ song: songOut(song) });
 });
 
@@ -475,6 +484,13 @@ app.post('/api/kids/:id/brush', (req, res) => {
     if (!completed) return;
     earned = brushCredits(profileId, sessionId, settings);
   })();
+  logEvent('brush done', {
+    kid: profileId, session: sessionId, completed: completed ? 'yes' : 'no', brushed: `${secondsBrushed}s`, paused: `${secondsPaused}s`,
+    pauses: p ? Math.max(0, Math.round(Number(p.count) || 0)) : undefined,
+    face: p ? `${secs(p.face)}s` : undefined, motion: p ? `${secs(p.motion)}s` : undefined, moving: p ? `${secs(p.moving)}s` : undefined,
+    flossed: secondsFlossed != null ? `${secondsFlossed}s` : undefined,
+    counted: earned.item ? (earned.already ? 'already' : earned.item) : 'no'
+  }, req);
 
   // credit: what the brush earned (its morning or evening brushing on the
   // daily list); bonusCredit: the streak bonus. (Apps before the daily list
@@ -507,6 +523,11 @@ app.post('/api/kids/:id/brush-log', (req, res) => {
   }));
   const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort();
   for (const old of files.slice(0, -60)) fs.rmSync(path.join(dir, old), { force: true });
+  // A brush stopped in its first 10 seconds isn't saved: this is its only trace.
+  logEvent('brush numbers saved', {
+    kid: profileId, session: sessionId ?? 'not saved', completed: b.completed ? 'yes' : 'no', test: b.test ? 'yes' : undefined,
+    brushed: `${Math.round(Number(b.secondsBrushed) || 0)}s`, paused: `${Math.round(Number(b.secondsPaused) || 0)}s`, pauses: pauses.length, file: name
+  }, req);
   res.json({ ok: true });
 });
 
@@ -541,6 +562,7 @@ app.post('/api/kids/:id/unlock', (req, res) => {
     unlocked = { id: step[0].id, name: stepLabel(step), reveal: c.kind === 'dress' && !!step[0].reveal };
   })();
   setActiveCharacter(profileId, c.id);
+  logEvent('credits', { kid: profileId, amount: -price, kind: 'spent', character: c.id, piece: unlocked.id, left: creditsOf(profileId) }, req);
   res.json({ unlocked, credits: creditsOf(profileId), character: { ...kidCharacter(profileId, c), active: true } });
 });
 
@@ -560,6 +582,7 @@ app.post('/api/kids/:id/place', (req, res) => {
   const r = db.prepare("UPDATE unlocks SET placed_at = COALESCE(placed_at, datetime('now')) WHERE profile_id = ? AND piece_id = ?")
     .run(profileId, Number(req.body.pieceId));
   if (!r.changes) throw httpError(400, 'That piece is not unlocked yet');
+  logEvent('piece placed', { kid: profileId, piece: Number(req.body.pieceId) }, req);
   // character = the one this piece belongs to (the kid may be finishing one
   // that isn't their active character).
   const c = db.prepare('SELECT c.* FROM pieces p JOIN characters c ON c.id = p.character_id WHERE p.id = ?').get(Number(req.body.pieceId));
@@ -766,6 +789,9 @@ parent.put('/settings', (req, res) => {
   if (b.showTrackingInfo != null) patch.showTrackingInfo = !!b.showTrackingInfo;
   if (b.characters != null) patch.characters = !!b.characters;
   if (b.makeItMine != null) patch.makeItMine = !!b.makeItMine;
+  const was = getSettings();
+  const changed = Object.keys(patch).filter((k) => patch[k] !== was[k]).map((k) => `${k}:${was[k]}->${patch[k]}`);
+  if (changed.length) logEvent('settings changed', { changed: changed.join(',') }, req);
   res.json(setSettings(patch));
 });
 const clampInt = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(v) || lo)));
@@ -1618,7 +1644,10 @@ app.use((req, res, next) => {
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));
 app.use((err, req, res, next) => {
   if (err instanceof multer.MulterError) return res.status(400).json({ error: err.message });
-  if (!err.status) console.error(err);
+  if (!err.status) {
+    console.error(err);
+    logEvent('server error', { at: `${req.method} ${req.originalUrl.split('?')[0]}`, error: String(err.message || err).slice(0, 200) }, req);
+  }
   res.status(err.status || 500).json({ error: err.status ? err.message : 'Something went wrong on the server' });
 });
 
@@ -1630,5 +1659,5 @@ db.prepare("UPDATE dances SET status = 'error', error = 'The server restarted be
 fs.rmSync(TMP_DIR, { recursive: true, force: true });
 fs.mkdirSync(TMP_DIR, { recursive: true });
 
-app.listen(PORT, () => console.log(`Family Track server ${VERSION} on port ${PORT}`));
+app.listen(PORT, () => logEvent('server started', { version: VERSION, port: PORT }));
 startBackups();
