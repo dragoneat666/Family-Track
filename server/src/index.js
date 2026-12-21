@@ -28,7 +28,7 @@ import { choresRouter } from './chores.js';
 import {
   creditsRouter, creditPlan, creditsOf, streakInfo, nextCreditTime, brushCredits, giveBrushNow, todayProgress, weekFor
 } from './credits.js';
-import { avatarsRouter, hasAvatars } from './avatars.js';
+import { avatarsRouter, hasAvatars, AVATAR_PALETTES } from './avatars.js';
 import { startBackups } from './backup.js';
 import { logEvent, requestLog } from './log.js';
 
@@ -789,8 +789,17 @@ parent.put('/settings', (req, res) => {
   if (b.showTrackingInfo != null) patch.showTrackingInfo = !!b.showTrackingInfo;
   if (b.characters != null) patch.characters = !!b.characters;
   if (b.makeItMine != null) patch.makeItMine = !!b.makeItMine;
+  if (b.avatarColors && typeof b.avatarColors === 'object') {
+    const rows = { ...getSettings().avatarColors };
+    for (const k of AVATAR_PALETTES) {
+      if (!Array.isArray(b.avatarColors[k])) continue;
+      rows[k] = [...new Set(b.avatarColors[k].map((x) => String(x).toLowerCase()).filter((x) => /^#[0-9a-f]{6}$/.test(x)))].slice(0, 30);
+    }
+    patch.avatarColors = rows;
+  }
   const was = getSettings();
-  const changed = Object.keys(patch).filter((k) => patch[k] !== was[k]).map((k) => `${k}:${was[k]}->${patch[k]}`);
+  const show = (v) => (typeof v === 'object' ? JSON.stringify(v) : v);
+  const changed = Object.keys(patch).filter((k) => show(patch[k]) !== show(was[k])).map((k) => `${k}:${show(was[k])}->${show(patch[k])}`);
   if (changed.length) logEvent('settings changed', { changed: changed.join(',') }, req);
   res.json(setSettings(patch));
 });

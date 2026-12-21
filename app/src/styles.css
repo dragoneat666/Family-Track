@@ -1165,7 +1165,13 @@ input.line-text { font: inherit; padding: 4px 8px; }
 .parts-buttons { gap: 6px; }
 .parts-swatches { display: grid; grid-template-columns: repeat(3, 18px); gap: 3px; flex: none; }
 .parts-swatches i { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(127, 127, 127, 0.4); }
+.parts-color { margin-top: 4px; gap: 6px; align-items: center; }
+.parts-color select { max-width: 100%; }
+.parts-dot { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(127, 127, 127, 0.5); flex: none; }
+.avatar-color-row { gap: 6px; }
+.avatar-color-row input[type='color'] { width: 44px; height: 44px; padding: 2px; border-radius: 10px; }
 .creator-swatches { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .creator-swatch { width: 44px; height: 44px; border-radius: 50%; border: 3px solid rgba(127, 127, 127, 0.35); padding: 0; }
 .creator-swatch.active { border-color: var(--c, #3b82f6); box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.35); }
+.creator-swatch.painted { font-size: 18px; line-height: 1; text-shadow: 0 0 3px rgba(0, 0, 0, 0.6); }
 .warning { color: #b45309; font-weight: 600; margin: 0; }

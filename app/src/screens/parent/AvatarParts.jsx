@@ -10,8 +10,10 @@ import { num } from '../../credits/data.js';
 // the choices, groups and colors, pick each group's starting choice, hide
 // pieces from kids (and bring them back from Hidden pieces), set what a
 // piece costs in credits (free ones are every kid's straight away; the
-// starting choice is always free), and have the app take each piece's picture. The changes are kept on the server apart
-// from the parts set, so a new parts zip keeps them.
+// starting choice is always free), set how each piece takes color (the
+// grown-up's row of colors, its own, or none: always as it's painted), and
+// have the app take each piece's picture. The changes are kept on the
+// server apart from the parts set, so a new parts zip keeps them.
 const NO_MOVES = [];
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -27,6 +29,15 @@ function framesFor(slot, option, focus) {
   const nodes = nodesOf(option);
   return nodes.length ? [[{ nodes, head: focus === 'face' }, 1.25]] : [];
 }
+
+const modeText = (c, mode) => ({
+  palette: c.palette ? '🎨 Avatar colors' : '🖌️ Its own colors',
+  own: '🖌️ Its own colors',
+  none: '🔒 No color change'
+}[mode]);
+// What the choices mean, under a group that has a color.
+const modeHelp = (c) => `${c.palette ? `🎨 Avatar colors: the ${c.palette} row on the Avatars page. 🖌️ Its own: the colors it came with.`
+  : '🖌️ Its own colors: the colors it came with.'} 🔒 No color change: always as it’s painted. Until a kid picks a color, each piece is as it’s painted.`;
 
 const KIND_TEXT = {
   show: 'Pieces of the avatar: one of them is shown at a time.',
@@ -54,6 +65,7 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
   useEffect(() => { topRef.current?.scrollIntoView({ block: 'start' }); }, []);
 
   const slot = parts.slots.find((s) => s.id === tab);
+  const tabColor = slot && parts.colors.find((c) => c.slot === slot.id);
   const focus = slot ? sections.find((s) => s.slot?.id === slot.id)?.focus || 'face' : 'body';
   const hidden = parts.slots.flatMap((s) => s.options.filter((o) => o.hidden).map((o) => ({ slot: s, option: o })));
 
@@ -145,6 +157,23 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
   const was = (x) => x.fileLabel && <span className="muted small"> · was {x.fileLabel}</span>;
   const thumb = (o) => (o.thumb ? <AuthImg src={partUrl(avatar, o.thumb)} alt="" /> : <span className="creator-noimg">{o.label[0]}</span>);
 
+  // How a piece takes color, if its tab has a color for it.
+  function colorChoice(s, o) {
+    const c = parts.colors.find((x) => x.slot === s.id);
+    const p = c?.byOption?.[o.id];
+    if (!p) return null;
+    const modes = c.palette ? ['palette', 'own', 'none'] : ['palette', 'none'];
+    return (
+      <span className="row wrap parts-color">
+        <i className="parts-dot" style={{ background: p.default }} title="As it’s painted" />
+        <select value={c.palette ? p.colorMode : p.colorMode === 'none' ? 'none' : 'palette'} aria-label={`${o.label}: colors`}
+          onChange={(e) => edit({ slot: s.id, option: o.id, colorMode: e.target.value })}>
+          {modes.map((m) => <option key={m} value={m}>{modeText(c, m)}</option>)}
+        </select>
+      </span>
+    );
+  }
+
   function piece(s, o, { inHidden = false } = {}) {
     const key = `o-${s.id}-${o.id}`;
     const starting = s.default === o.id;
@@ -157,6 +186,7 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
               <b>{o.label}</b>{was(o)}
               {inHidden && <span className="muted small"> · in {s.label}</span>}
               <br /><span className="small">{starting ? '⭐ Starting choice · free' : o.price ? `🪙 ${num(o.price)} credits` : 'Free'}</span>
+              {colorChoice(s, o)}
             </span>
             <span className="row wrap parts-buttons">
               <button className="btn small" onClick={() => startRename(key, { slot: s.id, option: o.id }, o)}>Rename</button>
@@ -174,6 +204,10 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
   }
 
   function goesWith(c) {
+    if (c.byOption) {
+      const s = parts.slots.find((x) => x.id === c.slot);
+      return `One color for ${s?.label || c.slot}, kept when they change pieces: set each piece’s colors in ${s?.label || c.slot}`;
+    }
     if (c.onlyWith) {
       const s = parts.slots.find((x) => x.id === c.onlyWith.slot);
       return `With ${s?.label || c.onlyWith.slot}: ${s?.options.find((o) => o.id === c.onlyWith.option)?.label || c.onlyWith.option}`;
@@ -232,6 +266,7 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
                   </>
                 )}
               </div>
+              {tabColor && <p className="muted small">{tabColor.label}: one color for the group, kept when they change pieces. {modeHelp(tabColor)}</p>}
               {slot.options.filter((o) => !o.hidden).map((o) => piece(slot, o))}
               {slot.options.some((o) => o.hidden) && (
                 <p className="muted small">{slot.options.filter((o) => o.hidden).length} hidden: see 🙈 Hidden pieces.</p>
@@ -241,15 +276,26 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
 
           {tab === 'colors' && (
             <section className="card stack">
-              <p className="muted small">Colors kids can pick. They show up with the group they go with in Make it mine.</p>
+              <p className="muted small">Colors kids can pick. They show up with the group they go with in Make it mine.
+                The rows of avatar colors are on the Avatars page.</p>
               {parts.colors.map((c) => {
                 const key = `c-${c.id}`;
+                const dots = c.byOption ? Object.values(c.byOption).map((p) => p.default) : c.swatches;
                 return (
                   <div key={key} className="parts-piece">
-                    <span className="parts-swatches">{c.swatches.slice(0, 9).map((hex) => <i key={hex} style={{ background: hex }} />)}</span>
+                    <span className="parts-swatches">{[...new Set(dots)].slice(0, 9).map((hex) => <i key={hex} style={{ background: hex }} />)}</span>
                     {renameForm(key) || (
                       <>
-                        <span className="grow"><b>{c.label}</b>{was(c)}<br /><span className="muted small">{goesWith(c)}</span></span>
+                        <span className="grow"><b>{c.label}</b>{was(c)}<br /><span className="muted small">{goesWith(c)}</span>
+                          {c.palette && !c.byOption && (
+                            <span className="row wrap parts-color" title={modeHelp(c)}>
+                              <select value={c.colorMode} aria-label={`${c.label}: colors`}
+                                onChange={(e) => edit({ color: c.id, colorMode: e.target.value })}>
+                                {['palette', 'own'].map((m) => <option key={m} value={m}>{modeText(c, m)}</option>)}
+                              </select>
+                            </span>
+                          )}
+                        </span>
                         <button className="btn small" onClick={() => startRename(key, { color: c.id }, c)}>Rename</button>
                       </>
                     )}

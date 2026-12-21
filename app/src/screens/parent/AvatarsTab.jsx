@@ -3,6 +3,7 @@ import { api } from '../../api.js';
 import { useParentCall } from './useParentCall.js';
 import AvatarStage, { builtInActions, MOVE_KINDS } from '../../avatar/AvatarStage.jsx';
 import AvatarParts from './AvatarParts.jsx';
+import AvatarColors from './AvatarColors.jsx';
 
 // Avatars: each kid's own character, made in VRoid Studio (free) and
 // exported as a .vrm file. Kids see an Avatar button once there's at least
@@ -42,10 +43,25 @@ export default function AvatarsTab({ onAuthLost }) {
 
   // Whether kids can change their avatar's look (Make it mine).
   const [canMake, setCanMake] = useState(null);
-  useEffect(() => { call(() => api.get('/api/settings')).then((s) => s && setCanMake(s.makeItMine !== false)); }, []);
+  const [colorRows, setColorRows] = useState(null); // settings.avatarColors
+  useEffect(() => {
+    call(() => api.get('/api/settings')).then((s) => {
+      if (!s) return;
+      setCanMake(s.makeItMine !== false);
+      setColorRows(s.avatarColors);
+    });
+  }, []);
   async function setMake(on) {
     const s = await call(() => api.put('/api/parent/settings', { makeItMine: on }));
     if (s) setCanMake(s.makeItMine !== false);
+  }
+  // New rows change the swatches in every parts set, so the avatars load again.
+  async function saveColorRows(rows) {
+    const s = await call(() => api.put('/api/parent/settings', { avatarColors: rows }));
+    if (s) {
+      setColorRows(s.avatarColors);
+      await load();
+    }
   }
 
   async function upload(path, form, method = 'POST') {
@@ -179,6 +195,7 @@ export default function AvatarsTab({ onAuthLost }) {
               : 'Hidden from the kids: they can pick an avatar, watch it move and pick a background, but not change its look.'}</span></span>
         </label>
       )}
+      {colorRows && <AvatarColors rows={colorRows} onSave={saveColorRows} />}
 
       {preview && (
         <section className="card stack">

@@ -381,6 +381,18 @@ checks it and says if a material it names isn't in the avatar. In
   with `onlyWith: { slot, option }` belongs to one piece of clothing: its
   swatches show on that slot's tab while that option is picked (it's put on
   either way). Kids who saved before a color was added get its `default`.
+  `palette: "eye" | "hair" | "clothing"` makes kids pick from that row of
+  the grown-up's **🎨 Avatar colors** (Kids Setup -> Avatars, one set for
+  every avatar) instead of its own swatches; an empty row means its own.
+- A tab color: `{ id, label, slot, palette, byOption: { <option>: {
+  materials, default, swatches, locked } } }`, one color for a slot (the
+  id is usually the slot's), kept when the kid wears another piece there.
+  Each piece has its own materials, and its `default` is the tint that
+  gives its painted look: a piece shows it until the kid picks a color on
+  that tab, and always when it's locked (`locked: true` starts it that
+  way). A piece not listed has no color. The parts viewer sets each piece
+  to the avatar colors, its own swatches, or 🔒 no color change, and each
+  whole color with a palette to its row or its own swatches.
 - `slots` with `kind: "texture"`: `{ id, label, material, default, preview,
   options: [{ id, label, texture, thumb }] }`, another picture on that
   material (and its outline). `preview` names a color shown on the same tab.
@@ -411,8 +423,9 @@ A parts list holds up to 20 colors, 20 slots and 60 options per slot. The
 upload warns and names what it had to leave out when a list is longer.
 
 Any slot can have `focus: "face"` or `"body"`: what the creator shows on its
-tab (the face close up, or the whole avatar). Without it, a slot with
-`onlyWith` colors (clothes) shows the whole avatar and other slots the face.
+tab (the face close up, or the whole avatar). Without it, a slot with a tab
+color or `onlyWith` colors (clothes) shows the whole avatar and other slots
+the face.
 A slot's `previewWith: { slot: option }` names other choices worn in its
 pictures (the bottoms with the crop top, so the hoodie doesn't hide them);
 an option's own `previewWith` goes on top for that option's picture.

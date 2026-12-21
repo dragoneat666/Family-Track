@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import AvatarStage, { partUrl } from './AvatarStage.jsx';
-import { fullLook } from './look.js';
+import { fullLook, tabPiece } from './look.js';
 import { num } from '../credits/data.js';
 
 // "Make it mine": a kid trying on colors, hairstyles, eye and eyebrow
@@ -40,7 +40,12 @@ export default function AvatarCreator({ avatar, look, backdrop, owned, credits, 
     setBuying(false);
   }
 
-  const setColor = (id, hex) => setDraft((d) => ({ ...d, colors: { ...d.colors, [id]: hex } }));
+  // hex null: back to how the piece is painted (a tab color).
+  const setColor = (id, hex) => setDraft((d) => {
+    const colors = { ...d.colors, [id]: hex };
+    if (!hex) delete colors[id];
+    return { ...d, colors };
+  });
   const setSlot = (id, value) => setDraft((d) => ({ ...d, slots: { ...d.slots, [id]: value } }));
 
   async function save() {
@@ -101,28 +106,41 @@ export default function AvatarCreator({ avatar, look, backdrop, owned, credits, 
               : <span className="small">Brush your teeth and do your daily list to earn more!</span>}
           </div>
         )}
-        {(section?.colors || [])
-          .filter((c) => !c.onlyWith || draft.slots[c.onlyWith.slot] === c.onlyWith.option)
-          .map((c) => (
+        {(section?.colors || []).map((c) => {
+          if (c.onlyWith && draft.slots[c.onlyWith.slot] !== c.onlyWith.option) return null;
+          // A tab color: the swatches of the piece worn now, and first its own
+          // painted look; a locked piece has none.
+          const piece = c.byOption && tabPiece(c, draft.slots);
+          if (c.byOption && (!piece || piece.locked)) return null;
+          let swatches = piece ? piece.swatches.filter((hex) => hex !== piece.default) : c.swatches;
+          // The color they have now stays to pick, even when it's not in the row (any more).
+          const now = draft.colors[c.id];
+          if (now && !swatches.includes(now) && now !== piece?.default) swatches = [now, ...swatches];
+          return (
             <div key={c.id} className="creator-swatches" aria-label={c.label}>
               {section.slot && <span className="small muted">{c.label}</span>}
-              {c.swatches.map((hex) => (
+              {piece && (
+                <button className={`creator-swatch painted${!draft.colors[c.id] ? ' active' : ''}`}
+                  style={{ background: piece.default }} title="As it comes" onClick={() => setColor(c.id, null)}>✨</button>
+              )}
+              {swatches.map((hex) => (
                 <button key={hex} className={`creator-swatch${draft.colors[c.id] === hex ? ' active' : ''}`}
                   style={{ background: hex }} title={hex} onClick={() => setColor(c.id, hex)} />
               ))}
             </div>
-          ))}
+          );
+        })}
       </div>
     </div>
   );
 }
 
 // The creator's tabs: colors on their own (skin, hair), then each slot with
-// the colors that go with it (eyes: style + color; top: the color of the
-// top that's picked, from the colors' onlyWith).
+// the colors that go with it (eyes: style + color; top: the tab color, or
+// the color of the top that's picked, from the colors' onlyWith).
 export function sectionsOf(parts) {
   const out = [];
-  const paired = (s) => parts.colors.filter((c) => c.id === s.preview || c.onlyWith?.slot === s.id);
+  const paired = (s) => parts.colors.filter((c) => c.id === s.preview || c.onlyWith?.slot === s.id || c.slot === s.id);
   const inSlot = new Set(parts.slots.flatMap(paired));
   for (const c of parts.colors) {
     if (inSlot.has(c)) continue;
@@ -131,7 +149,7 @@ export function sectionsOf(parts) {
   for (const s of parts.slots) {
     // The slot's own focus if it has one; else clothes (slots with their
     // own colors) are seen whole and the rest up close.
-    const clothes = parts.colors.some((c) => c.onlyWith?.slot === s.id);
+    const clothes = parts.colors.some((c) => c.onlyWith?.slot === s.id || c.slot === s.id);
     out.push({ key: `s-${s.id}`, label: s.label, slot: s, colors: paired(s), focus: s.focus || (clothes ? 'body' : 'face') });
   }
   return out;

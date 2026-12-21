@@ -17,6 +17,10 @@ import * as THREE from 'three';
 // hid (hidden: true) unless { hidden: true } is asked for (the parts viewer).
 // A show option may name several parts (nodes) and an armLimit: the moves
 // it rules out while worn (see avatarScene.js).
+// A tab color ({ slot, byOption }) is one color for a slot, kept when the
+// kid wears another piece there: each piece has its own materials and
+// default (as it's painted), and a piece that's locked, or a tab color
+// nobody has picked yet, shows its default.
 
 const outlineless = (name) => name.replace(/ \(Outline\)$/, '');
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -24,13 +28,18 @@ const HEX = /^#[0-9a-f]{6}$/i;
 // The parts of the avatar a show option shows (none: an empty list).
 export const nodesOf = (option) => option?.nodes || (option?.node ? [option.node] : []);
 
-// The look with every color and slot filled in from the defaults.
+// A tab color's piece for what's worn (none: no color for it).
+export const tabPiece = (c, slots) => c.byOption?.[slots?.[c.slot]] || null;
+
+// The look with every color and slot filled in from the defaults (a tab
+// color nobody picked stays out: each piece shows its own default).
 export function fullLook(parts, look, { hidden = false } = {}) {
   const colors = {};
   const slots = {};
   for (const c of parts?.colors || []) {
     const v = look?.colors?.[c.id];
-    colors[c.id] = HEX.test(v || '') ? v.toLowerCase() : c.default;
+    if (HEX.test(v || '')) colors[c.id] = v.toLowerCase();
+    else if (!c.byOption) colors[c.id] = c.default;
   }
   for (const s of parts?.slots || []) {
     const v = look?.slots?.[s.id];
@@ -158,8 +167,18 @@ export class AvatarLook {
   // hidden pieces can be worn too.
   async apply(look, options) {
     const { colors, slots } = fullLook(this.parts, look, options);
+    const tinted = {};
     for (const c of this.parts.colors || []) {
-      if (this.applied.colors[c.id] !== colors[c.id]) this.tint(c.materials, colors[c.id]);
+      let names = c.materials;
+      let hex = colors[c.id];
+      if (c.byOption) {
+        const p = tabPiece(c, slots);
+        if (!p) continue;
+        names = p.materials;
+        hex = p.locked || !hex ? p.default : hex;
+      }
+      tinted[c.id] = `${slots[c.slot] ?? ''}:${hex}`;
+      if (this.applied.tinted?.[c.id] !== tinted[c.id]) this.tint(names, hex);
     }
     const resting = {};
     const pictures = [];
@@ -179,7 +198,7 @@ export class AvatarLook {
       .map((s) => s.options.find((o) => o.id === slots[s.id])?.armLimit).filter(Boolean);
     this.resting = resting;
     for (const n of Object.keys(resting)) this.touched.add(n);
-    this.applied = { colors, slots };
+    this.applied = { colors, slots, tinted };
     await Promise.all(pictures);
   }
 

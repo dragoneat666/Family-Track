@@ -137,6 +137,11 @@ const num = (n) => Number(n || 0).toLocaleString('en-US');
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const ID = /^[a-z0-9][a-z0-9_-]{0,39}$/i;
+// The grown-up's color rows (settings.avatarColors) a color can use.
+export const AVATAR_PALETTES = ['eye', 'hair', 'clothing'];
+// How a piece takes color (the parts viewer): from its row, its own
+// swatches, or none (always as it's painted).
+const COLOR_MODES = ['palette', 'own', 'none'];
 const PICTURE = /\.(png|jpe?g|webp)$/i;
 
 // parts.json checked and cut down to what the app uses. files: the paths in
@@ -183,16 +188,35 @@ function cleanParts(raw, files) {
     seen.add(`${where}:${id}`);
     return String(id);
   };
+  // materials, default and swatches: a whole color, or one piece's in a tab color.
+  const tint = (c, where) => {
+    const swatches = (Array.isArray(c?.swatches) ? c.swatches : []).filter((x) => HEX.test(x)).map((x) => x.toLowerCase()).slice(0, 30);
+    const materials = (Array.isArray(c?.materials) ? c.materials : []).map((m) => text(m, 100)).filter(Boolean).slice(0, 20);
+    if (!materials.length) throw bad(`${where} lists no materials`);
+    const def = HEX.test(c.default || '') ? c.default.toLowerCase() : swatches[0] || '#ffffff';
+    return { materials, default: def, swatches: swatches.length ? swatches : [def] };
+  };
   const colors = (Array.isArray(raw.colors) ? raw.colors : []).slice(0, 20).map((c) => {
     const id = uniqueId(c.id, 'colors');
-    const swatches = (Array.isArray(c.swatches) ? c.swatches : []).filter((x) => HEX.test(x)).map((x) => x.toLowerCase()).slice(0, 30);
-    const materials = (Array.isArray(c.materials) ? c.materials : []).map((m) => text(m, 100)).filter(Boolean).slice(0, 20);
-    if (!materials.length) throw bad(`color ${id} lists no materials`);
-    const def = HEX.test(c.default || '') ? c.default.toLowerCase() : swatches[0] || '#ffffff';
+    // palette: the grown-up's row of colors it uses (eye, hair, clothing).
+    const palette = AVATAR_PALETTES.includes(c.palette) ? { palette: c.palette } : {};
+    // A tab color: one color for a slot (the top's color, whichever top is
+    // worn), each piece with its own materials, default (as it's painted)
+    // and swatches. A piece not listed has no color.
+    if (c.slot != null || c.byOption != null) {
+      if (!ID.test(String(c.slot || ''))) throw bad(`color ${id}: slot needs a slot id`);
+      const byOption = {};
+      for (const [opt, e] of Object.entries(c.byOption && typeof c.byOption === 'object' ? c.byOption : {}).slice(0, 60)) {
+        if (!ID.test(opt)) throw bad(`color ${id}: ${opt} isn’t an option id`);
+        byOption[opt] = { ...tint(e, `color ${id}/${opt}`), ...(e.locked ? { locked: true } : {}) };
+      }
+      if (!Object.keys(byOption).length) throw bad(`color ${id} lists no pieces (byOption)`);
+      return { id, label: label(c.label, id), slot: String(c.slot), ...palette, byOption };
+    }
     // onlyWith: a piece of clothing's color, picked only while that piece is worn.
     const w = c.onlyWith;
     const onlyWith = ID.test(String(w?.slot || '')) && ID.test(String(w?.option || '')) ? { slot: String(w.slot), option: String(w.option) } : undefined;
-    return { id, label: label(c.label, id), materials, default: def, swatches: swatches.length ? swatches : [def], ...(onlyWith ? { onlyWith } : {}) };
+    return { id, label: label(c.label, id), ...tint(c, `color ${id}`), ...palette, ...(onlyWith ? { onlyWith } : {}) };
   });
   const slots = (Array.isArray(raw.slots) ? raw.slots : []).slice(0, 20).map((s) => {
     const id = uniqueId(s.id, 'slots');
@@ -245,17 +269,26 @@ function cleanParts(raw, files) {
   for (const c of colors) {
     const s = c.onlyWith && slots.find((x) => x.id === c.onlyWith.slot);
     if (c.onlyWith && !s?.options.some((o) => o.id === c.onlyWith.option)) throw bad(`color ${c.id}: onlyWith names no slot option ${c.onlyWith.slot}/${c.onlyWith.option}`);
+    if (c.byOption) {
+      const t = slots.find((x) => x.id === c.slot);
+      if (!t) throw bad(`color ${c.id}: there's no slot ${c.slot}`);
+      if (colors.some((x) => x !== c && x.slot === c.slot)) throw bad(`slot ${c.slot} has two tab colors`);
+      for (const opt of Object.keys(c.byOption)) if (!t.options.some((o) => o.id === opt)) throw bad(`color ${c.id}: slot ${c.slot} has no option ${opt}`);
+    }
   }
   if (!colors.length && !slots.length) throw bad('no colors or slots');
   return { base: { id: text(raw.base?.id, 40) || null, label: text(raw.base?.label, 40) || null }, colors, slots };
 }
+
+// Every material a color tints (a tab color: all its pieces').
+const colorMaterials = (c) => c.materials || Object.values(c.byOption || {}).flatMap((e) => e.materials);
 
 // Material and node names the parts set uses that the avatar's file doesn't have.
 function missingMaterials(avatarId, parts) {
   const gltf = glbJson(avatarFile(avatarId)) || {};
   const springs = gltf.extensions?.VRMC_springBone?.colliderGroups || [];
   const have = new Set([...(gltf.materials || []), ...(gltf.nodes || []), ...springs].map((m) => m.name));
-  const want = [...parts.colors.flatMap((c) => c.materials), ...parts.slots.filter((s) => s.material).map((s) => s.material),
+  const want = [...parts.colors.flatMap(colorMaterials), ...parts.slots.filter((s) => s.material).map((s) => s.material),
     ...parts.slots.flatMap((s) => s.options.flatMap((o) => [o.node, ...(o.nodes || []), ...(o.colliderGroups || [])]).filter(Boolean))];
   return [...new Set(want.filter((m) => !have.has(m)))];
 }
@@ -333,20 +366,39 @@ function cleanLook(parts, look) {
 }
 
 // ---------- a grown-up's changes to a parts set ----------
-// parts_edits: { colors: { <id>: { label } }, slots: { <id>: { label,
-// default } }, options: { <slot>: { <option>: { label, hidden, picture,
-// price } } } }.
+// parts_edits: { colors: { <id>: { label, colorMode } }, slots: { <id>: {
+// label, default } }, options: { <slot>: { <option>: { label, hidden,
+// picture, price, colorMode } } } }. colorMode: 'own' or 'none' (a piece,
+// as it's painted); none set: its row ('palette'), or none if the parts set
+// starts it locked.
 
 const editsOf = (a) => (a.parts_edits ? JSON.parse(a.parts_edits) : {});
 
 // The parts set with a grown-up's changes on: new names (fileLabel keeps the
 // parts set's own), starting choices, hidden: true on hidden pieces, the
 // pictures the app took as thumbs, and prices in credits (none: free).
-function withEdits(parts, edits) {
+function withEdits(parts, edits, rows = getSettings().avatarColors) {
   const named = (x, e) => (e?.label ? { ...x, label: e.label, fileLabel: x.label } : x);
+  // The swatches kids pick from: the grown-up's row (if the color names one
+  // and the row has colors), else its own. ownSwatches: for the parts viewer.
+  const swatchesFor = (x, palette, mode) => {
+    const row = palette && mode === 'palette' ? rows?.[palette] || [] : [];
+    return { swatches: row.length ? row : x.swatches, ownSwatches: x.swatches, colorMode: mode };
+  };
   return {
     ...parts,
-    colors: parts.colors.map((c) => named(c, edits.colors?.[c.id])),
+    colors: parts.colors.map((c) => {
+      const ce = edits.colors?.[c.id];
+      if (!c.byOption) return { ...named(c, ce), ...swatchesFor(c, c.palette, ce?.colorMode === 'own' ? 'own' : 'palette') };
+      const byOption = {};
+      for (const [opt, e] of Object.entries(c.byOption)) {
+        const set = edits.options?.[c.slot]?.[opt]?.colorMode;
+        const mode = COLOR_MODES.includes(set) ? set : e.locked ? 'none' : 'palette';
+        const { locked, ...rest } = e;
+        byOption[opt] = { ...rest, ...swatchesFor(e, c.palette, mode), ...(mode === 'none' ? { locked: true } : {}) };
+      }
+      return { ...named(c, ce), byOption };
+    }),
     slots: parts.slots.map((s) => {
       const se = edits.slots?.[s.id];
       let options = s.options.map((o) => {
@@ -603,8 +655,10 @@ avatarsRouter.delete('/:id/parts', requireAdult, (req, res) => {
 // { color, label } renames a color; { slot, label } a group; { slot,
 // default } picks its starting choice; { slot, option, label } renames a
 // piece; { slot, option, hidden } hides it from kids or brings it back;
-// { slot, option, price } sets what it costs in credits (0: free). An empty
-// label goes back to the parts set's own name.
+// { slot, option, price } sets what it costs in credits (0: free); { slot,
+// option, colorMode } / { color, colorMode } how it takes color (its row,
+// 'own' swatches, or 'none'). An empty label goes back to the parts set's
+// own name.
 avatarsRouter.put('/:id/parts/edit', requireAdult, (req, res) => {
   const a = avatarRow(req.params.id);
   if (!a.parts) throw httpError(400, 'This avatar has no parts set');
@@ -615,7 +669,11 @@ avatarsRouter.put('/:id/parts/edit', requireAdult, (req, res) => {
   if (b.color != null) {
     const c = raw.colors.find((x) => x.id === b.color);
     if (!c) throw httpError(404, 'That color isn’t in the parts set');
-    at(edits, 'colors', c.id).label = label;
+    if ('label' in b) at(edits, 'colors', c.id).label = label;
+    if ('colorMode' in b) {
+      if (!['palette', 'own'].includes(b.colorMode) || c.byOption) throw httpError(400, 'Pick its row of colors or its own');
+      at(edits, 'colors', c.id).colorMode = b.colorMode === 'own' ? 'own' : undefined;
+    }
   } else {
     const s = slotOf(raw, b.slot);
     const shown = slotOf(withEdits(raw, edits), s.id);
@@ -640,6 +698,14 @@ avatarsRouter.put('/:id/parts/edit', requireAdult, (req, res) => {
         const p = Math.round(Number(b.price) || 0);
         if (!(p >= 0 && p <= 100000)) throw httpError(400, 'A price is 0 (free) to 100,000 credits');
         at(edits, 'options', s.id, o.id).price = p || undefined;
+      }
+      if ('colorMode' in b) {
+        const c = raw.colors.find((x) => x.slot === s.id && x.byOption?.[o.id]);
+        if (!c) throw httpError(400, 'That piece has no color to set');
+        if (!COLOR_MODES.includes(b.colorMode)) throw httpError(400, 'Pick its row of colors, its own, or none');
+        // Kept only when it's not how the parts set starts it.
+        const start = c.byOption[o.id].locked ? 'none' : 'palette';
+        at(edits, 'options', s.id, o.id).colorMode = b.colorMode === start ? undefined : b.colorMode;
       }
     }
   }

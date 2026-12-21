@@ -800,6 +800,11 @@ const DEFAULT_SETTINGS = {
   // Kids can change their avatar's look (Make it mine). Off: they still
   // pick an avatar and see it, in the look they have.
   makeItMine: true,
+  // Avatar colors a grown-up picks for all avatars: eye, hair and clothing
+  // rows. Each color in a parts set names its row (palette); kids pick from
+  // that row, unless a piece is set to its own colors or none (the parts
+  // viewer). An empty row: each piece's own colors.
+  avatarColors: { eye: [], hair: [], clothing: [] },
   showTrackingInfo: false
 };
 
