@@ -1192,4 +1192,8 @@ input.line-text { font: inherit; padding: 4px 8px; }
 .creator-finish .creator-swatch { display: flex; align-items: center; justify-content: center; font-size: 16px; }
 .creator-finish.active .creator-swatch { border-color: var(--c, #3b82f6); box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.35); }
 .creator-under { margin: 4px 0; }
+/* A finish piece's colors in the parts viewer: small dots, its own ringed. */
+.finish-dots > span { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-left: 4px; vertical-align: -1px; border: 1px solid rgba(255, 255, 255, 0.35); }
+.finish-dots > span.on { box-shadow: 0 0 0 2px #3b82f6; }
+.finish-price { align-items: center; gap: 8px; }
 .warning { color: #b45309; font-weight: 600; margin: 0; }

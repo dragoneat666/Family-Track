@@ -187,7 +187,9 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
               <b>{o.label}</b>{was(o)}
               {inHidden && <span className="muted small"> · in {s.label}</span>}
               {o.finish && finishSet(parts, o.finish) && (
-                <span className="muted small"> · {finishSet(parts, o.finish).label} look: {finishSet(parts, o.finish).options.find((f) => f.id === o.id)?.label || o.id}</span>
+                <span className="muted small finish-dots" title={finishSet(parts, o.finish).options.map((f) => f.label).join(', ')}> · {finishSet(parts, o.finish).label} colors
+                  {finishSet(parts, o.finish).options.map((f) => <span key={f.id} className={f.id === o.id ? 'on' : ''} style={{ background: f.swatch }} />)}
+                </span>
               )}
               {o.hides?.length > 0 && (
                 <span className="muted small"> · takes off the {o.hides.map((h) => parts.slots.find((x) => x.id === h)?.label || h).join(' and ')}</span>

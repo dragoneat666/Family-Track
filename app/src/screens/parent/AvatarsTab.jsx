@@ -76,6 +76,16 @@ export default function AvatarsTab({ onAuthLost }) {
     }
   }
 
+  // Prices set from a finish's sheet: [{ avatarId, slot, option, price }].
+  async function setPrices(list) {
+    let ok = true;
+    for (const p of list) {
+      if (!(await call(() => api.put(`/api/avatars/${p.avatarId}/parts/edit`, { slot: p.slot, option: p.option, price: p.price })))) { ok = false; break; }
+    }
+    await load();
+    return ok;
+  }
+
   async function upload(path, form, method = 'POST') {
     setProgress(0);
     const r = await call(() => api.upload(method, path, form, setProgress));
@@ -207,7 +217,7 @@ export default function AvatarsTab({ onAuthLost }) {
               : 'Hidden from the kids: they can pick an avatar, watch it move and pick a background, but not change its look.'}</span></span>
         </label>
       )}
-      {colorRows && <AvatarColors rows={colorRows} onSave={saveColorRows} finishSets={finishSetsOf(data.avatars)} onRenameFinish={renameFinish} />}
+      {colorRows && <AvatarColors rows={colorRows} onSave={saveColorRows} finishSets={finishSetsOf(data.avatars)} onRenameFinish={renameFinish} avatars={data.avatars} onPrices={setPrices} />}
 
       {preview && (
         <section className="card stack">
