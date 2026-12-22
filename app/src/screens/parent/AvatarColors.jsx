@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Sheet } from '../../lists/ui.jsx';
 
 // The grown-up's avatar colors (Kids Setup -> Avatars): an eye, a hair and a
 // clothing row for every avatar. Each color in a parts set says which row it
@@ -14,6 +15,8 @@ const ROWS = [
 export default function AvatarColors({ rows, onSave }) {
   const [adding, setAdding] = useState({ eye: '#3b82f6', hair: '#5b3a29', clothing: '#e53935' });
   const [busy, setBusy] = useState(false);
+  // The color that was tapped: { key, hex, value } (value = the new color).
+  const [picked, setPicked] = useState(null);
 
   async function save(key, list) {
     setBusy(true);
@@ -21,10 +24,22 @@ export default function AvatarColors({ rows, onSave }) {
     setBusy(false);
   }
 
+  const pickedList = picked ? rows?.[picked.key] || [] : [];
+  const pickedLabel = picked ? ROWS.find(([k]) => k === picked.key)[1].replace(/ \(.*\)$/, '') : '';
+  // Changing a color keeps its place in the row.
+  async function change() {
+    await save(picked.key, pickedList.map((x) => (x === picked.hex ? picked.value : x)));
+    setPicked(null);
+  }
+  async function takeOut() {
+    await save(picked.key, pickedList.filter((x) => x !== picked.hex));
+    setPicked(null);
+  }
+
   return (
     <section className="card stack">
       <b>🎨 Avatar colors</b>
-      <p className="muted small">The colors kids pick from in Make it mine, for every avatar. Tap a color to take it out.
+      <p className="muted small">The colors kids pick from in Make it mine, for every avatar. Tap a color to change it or take it out.
         An empty row: each piece shows the colors that came with it.</p>
       {ROWS.map(([key, label]) => {
         const list = rows?.[key] || [];
@@ -33,8 +48,8 @@ export default function AvatarColors({ rows, onSave }) {
             <span className="small"><b>{label}</b>{!list.length && <span className="muted"> · none yet: each piece’s own colors</span>}</span>
             <div className="creator-swatches">
               {list.map((hex) => (
-                <button key={hex} className="creator-swatch" style={{ background: hex }} title={`${hex}: tap to take it out`} disabled={busy}
-                  onClick={() => save(key, list.filter((x) => x !== hex))} />
+                <button key={hex} className="creator-swatch" style={{ background: hex }} title={`${hex}: tap to change it or take it out`} disabled={busy}
+                  onClick={() => setPicked({ key, hex, value: hex })} />
               ))}
               <input type="color" value={adding[key]} aria-label={`A new ${key} color`}
                 onChange={(e) => setAdding({ ...adding, [key]: e.target.value })} />
@@ -44,6 +59,22 @@ export default function AvatarColors({ rows, onSave }) {
           </div>
         );
       })}
+      {picked && (
+        <Sheet title={pickedLabel} closeLabel="Cancel" onClose={() => setPicked(null)}>
+          <div className="avatar-color-edit">
+            <span className="creator-swatch" style={{ background: picked.hex }} title="Now" />
+            <span className="muted">→</span>
+            <input type="color" value={picked.value} aria-label="The new color"
+              onChange={(e) => setPicked({ ...picked, value: e.target.value })} />
+          </div>
+          {picked.value !== picked.hex && pickedList.includes(picked.value) && (
+            <p className="muted small">That color is already in this row.</p>
+          )}
+          <button className="btn primary" disabled={busy || picked.value === picked.hex || pickedList.includes(picked.value)}
+            onClick={change}>Change color</button>
+          <button className="btn danger" disabled={busy} onClick={takeOut}>🗑️ Take it out</button>
+        </Sheet>
+      )}
     </section>
   );
 }

@@ -1170,6 +1170,8 @@ input.line-text { font: inherit; padding: 4px 8px; }
 .parts-dot { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(127, 127, 127, 0.5); flex: none; }
 .avatar-color-row { gap: 6px; }
 .avatar-color-row input[type='color'] { width: 44px; height: 44px; padding: 2px; border-radius: 10px; }
+.avatar-color-edit { display: flex; align-items: center; gap: 12px; }
+.avatar-color-edit input[type='color'] { width: 64px; height: 64px; padding: 2px; border-radius: 12px; }
 .creator-swatches { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .creator-swatch { width: 44px; height: 44px; border-radius: 50%; border: 3px solid rgba(127, 127, 127, 0.35); padding: 0; }
 .creator-swatch.active { border-color: var(--c, #3b82f6); box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.35); }
