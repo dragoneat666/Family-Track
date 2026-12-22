@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import AvatarStage, { partUrl } from './AvatarStage.jsx';
-import { fullLook, tabPiece } from './look.js';
+import { finishSet, fullLook, hiddenSlots, pick, tabPiece } from './look.js';
 import { num } from '../credits/data.js';
 
 // "Make it mine": a kid trying on colors, hairstyles, eye and eyebrow
@@ -9,7 +9,10 @@ import { num } from '../credits/data.js';
 // avatar wears each choice straight away; Save keeps it. Pieces with a
 // price show a lock until the kid buys them (owned: { <slot>: [options] },
 // credits: what they have, onBuy(slot, option)); they can try them on, but
-// only save what's theirs. Colors are free.
+// only save what's theirs. Colors are free. Finishes (the Minecraft chest in
+// diamond, copper, iron or gold) are one piece with a row of swatches, each
+// its own option with its own price. A piece that hides a slot (the chest
+// hides the top) comes off when the kid picks something in that slot.
 const NO_MOVES = [];
 
 export default function AvatarCreator({ avatar, look, backdrop, owned, credits, onBuy, onSave, onClose }) {
@@ -46,7 +49,32 @@ export default function AvatarCreator({ avatar, look, backdrop, owned, credits, 
     if (!hex) delete colors[id];
     return { ...d, colors };
   });
-  const setSlot = (id, value) => setDraft((d) => ({ ...d, slots: { ...d.slots, [id]: value } }));
+  const setSlot = (id, value) => setDraft((d) => ({ ...d, slots: pick(parts, d.slots, id, value) }));
+  const under = hiddenSlots(parts, draft.slots);
+  const s = section?.slot;
+  const underHere = s && under[s.id];
+  // The slot's pieces as kids see them: each finish set is one tile.
+  const tiles = [];
+  if (s) {
+    const visible = s.options.filter((o) => !o.hidden);
+    const done = new Set();
+    for (const o of visible) {
+      const set = o.finish && finishSet(parts, o.finish);
+      if (!set) {
+        tiles.push({ key: o.id, o, label: o.label, active: !underHere && draft.slots[s.id] === o.id, price: mine(s, o) ? 0 : o.price });
+      } else if (!done.has(set.id)) {
+        done.add(set.id);
+        const opts = visible.filter((x) => x.finish === set.id);
+        const worn = opts.find((x) => x.id === draft.slots[s.id]);
+        const shown = worn || opts.find((x) => mine(s, x)) || opts[0];
+        const free = opts.some((x) => mine(s, x));
+        tiles.push({ key: `f-${set.id}`, o: shown, label: set.label, active: !underHere && !!worn, price: free ? 0 : Math.min(...opts.map((x) => x.price)) });
+      }
+    }
+  }
+  // The finish row of the piece worn on this tab (none: it has no finishes).
+  const wornHere = s && !underHere && s.options.find((o) => o.id === draft.slots[s.id]);
+  const finishes = wornHere?.finish && finishSet(parts, wornHere.finish);
 
   async function save() {
     if (locked.length) {
@@ -86,16 +114,31 @@ export default function AvatarCreator({ avatar, look, backdrop, owned, credits, 
             <button key={s.key} className={`btn${s.key === section?.key ? ' primary' : ''}`} onClick={() => setAt(s.key)}>{s.label}</button>
           ))}
         </div>
-        {section?.slot && (
+        {s && (
           <div className="creator-options">
-            {section.slot.options.filter((o) => !o.hidden).map((o) => (
-              <button key={o.id} className={`creator-option${draft.slots[section.slot.id] === o.id ? ' active' : ''}`}
-                onClick={() => setSlot(section.slot.id, o.id)}>
-                {o.thumb ? <AuthImg src={partUrl(avatar, o.thumb)} alt="" /> : <span className="creator-noimg">{o.label[0]}</span>}
-                <span>{o.label}</span>
-                {!mine(section.slot, o) && <span className="creator-price">🔒 {num(o.price)}</span>}
+            {tiles.map(({ key, o, label, active, price }) => (
+              <button key={key} className={`creator-option${active ? ' active' : ''}`}
+                onClick={() => { if (!active) setSlot(s.id, o.id); }}>
+                {o.thumb ? <AuthImg src={partUrl(avatar, o.thumb)} alt="" /> : <span className="creator-noimg">{label[0]}</span>}
+                <span>{label}</span>
+                {price > 0 && <span className="creator-price">🔒 {num(price)}</span>}
               </button>
             ))}
+          </div>
+        )}
+        {underHere && <p className="small muted creator-under">🙈 Hidden under the {underHere.option.label}: picking one here takes it off.</p>}
+        {finishes && (
+          <div className="creator-swatches" aria-label={finishes.label}>
+            <span className="small muted">{finishes.label}</span>
+            {s.options.filter((o) => !o.hidden && o.finish === finishes.id).map((o) => {
+              const f = finishes.options.find((x) => x.id === o.id);
+              return (
+                <button key={o.id} className={`creator-finish${draft.slots[s.id] === o.id ? ' active' : ''}`} onClick={() => setSlot(s.id, o.id)}>
+                  <span className="creator-swatch" style={{ background: f?.swatch || '#cccccc' }}>{mine(s, o) ? '' : '🔒'}</span>
+                  <span>{f?.label || o.label}</span>
+                </button>
+              );
+            })}
           </div>
         )}
         {lockedHere && (
@@ -106,7 +149,7 @@ export default function AvatarCreator({ avatar, look, backdrop, owned, credits, 
               : <span className="small">Brush your teeth and do your daily list to earn more!</span>}
           </div>
         )}
-        {(section?.colors || []).map((c) => {
+        {(underHere ? [] : section?.colors || []).map((c) => {
           if (c.onlyWith && draft.slots[c.onlyWith.slot] !== c.onlyWith.option) return null;
           // A tab color: the swatches of the piece worn now, and first its own
           // painted look; a locked piece has none.

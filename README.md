@@ -393,6 +393,17 @@ checks it and says if a material it names isn't in the avatar. In
   way). A piece not listed has no color. The parts viewer sets each piece
   to the avatar colors, its own swatches, or 🔒 no color change, and each
   whole color with a palette to its row or its own swatches.
+- `finishes`: `[{ id, label, options: [{ id, label, swatch }] }]`, the looks
+  one piece comes in (the Minecraft armor in diamond, copper, iron and gold).
+  Each look is a show option of its own, with its own price and picture,
+  that has the look's id and `finish: "<set id>"`; kids see one piece with a
+  row of swatches (the `swatch` color and the name) under it. A finish has no
+  tab color (not in `byOption`). The grown-up can rename the looks on the
+  Avatars page (one name for every avatar) but not add any.
+- A show option's `hides: ["<slot>"]` takes those slots off while it's worn
+  (the Minecraft chest hides the top, so nothing shows through); picking
+  something in one of them takes the piece off instead, back to its slot's
+  `none`.
 - `slots` with `kind: "texture"`: `{ id, label, material, default, preview,
   options: [{ id, label, texture, thumb }] }`, another picture on that
   material (and its outline). `preview` names a color shown on the same tab.

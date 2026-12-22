@@ -797,6 +797,18 @@ parent.put('/settings', (req, res) => {
     }
     patch.avatarColors = rows;
   }
+  if (b.avatarFinishNames && typeof b.avatarFinishNames === 'object') {
+    const ID = /^[\w-]{1,40}$/;
+    const names = {};
+    for (const [set, list] of Object.entries(b.avatarFinishNames).slice(0, 20)) {
+      if (!ID.test(set) || !list || typeof list !== 'object') continue;
+      for (const [id, name] of Object.entries(list).slice(0, 40)) {
+        const clean = String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 30);
+        if (ID.test(id) && clean) (names[set] ||= {})[id] = clean;
+      }
+    }
+    patch.avatarFinishNames = names;
+  }
   const was = getSettings();
   const show = (v) => (typeof v === 'object' ? JSON.stringify(v) : v);
   const changed = Object.keys(patch).filter((k) => show(patch[k]) !== show(was[k])).map((k) => `${k}:${show(was[k])}->${show(patch[k])}`);

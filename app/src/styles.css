@@ -1158,6 +1158,17 @@ input.line-text { font: inherit; padding: 4px 8px; }
 .parts-stage-card .avatar-moves .btn { white-space: nowrap; }
 .avatar-stage.parts-stage { height: min(62vh, 560px); }
 @media (max-width: 899px) { .avatar-stage.parts-stage { height: 38vh; } .parts-stage-card > p { display: none; } }
+/* A wide screen (a PC): the parts page uses all of it, about a third for the
+   avatar and the rest for the pieces, two columns of them when there's room. */
+.parts-pieces { display: grid; gap: 6px; }
+/* The name keeps room to be read; the buttons go under it when there isn't. */
+.parts-piece > .grow { flex: 1 1 11em; min-width: 0; }
+@media (min-width: 1100px) {
+  .parent-main:has(.parts-layout) { max-width: none; padding: 16px 28px; }
+  .parts-layout { grid-template-columns: minmax(320px, 35fr) minmax(0, 65fr); gap: 32px; }
+  .avatar-stage.parts-stage { height: min(calc(100vh - 250px), 1000px); }
+}
+@media (min-width: 1500px) { .parts-pieces { grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); column-gap: 14px; } }
 .parts-piece { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px; border-radius: 12px; border: 3px solid transparent; }
 .parts-piece.active { border-color: var(--c, #3b82f6); }
 .parts-thumb { flex: none; padding: 0; border: none; background: none; cursor: pointer; }
@@ -1176,4 +1187,9 @@ input.line-text { font: inherit; padding: 4px 8px; }
 .creator-swatch { width: 44px; height: 44px; border-radius: 50%; border: 3px solid rgba(127, 127, 127, 0.35); padding: 0; }
 .creator-swatch.active { border-color: var(--c, #3b82f6); box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.35); }
 .creator-swatch.painted { font-size: 18px; line-height: 1; text-shadow: 0 0 3px rgba(0, 0, 0, 0.6); }
+/* A finish (the Minecraft chest's diamond, copper, iron, gold): a swatch with its name under it. */
+.creator-finish { background: none; border: none; padding: 0; color: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 0.75rem; font-weight: 700; }
+.creator-finish .creator-swatch { display: flex; align-items: center; justify-content: center; font-size: 16px; }
+.creator-finish.active .creator-swatch { border-color: var(--c, #3b82f6); box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.35); }
+.creator-under { margin: 4px 0; }
 .warning { color: #b45309; font-weight: 600; margin: 0; }

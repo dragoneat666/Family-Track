@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api.js';
 import AvatarStage, { builtInActions, partUrl } from '../../avatar/AvatarStage.jsx';
 import { AuthImg, sectionsOf } from '../../avatar/AvatarCreator.jsx';
-import { fullLook, nodesOf } from '../../avatar/look.js';
+import { finishSet, fullLook, hiddenSlots, nodesOf, pick } from '../../avatar/look.js';
 import { num } from '../../credits/data.js';
 
 // The parts viewer (Kids Setup -> Avatars -> 🧩 Parts): every choice in an
@@ -80,7 +80,8 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
     if (await edit({ ...renaming.body, label: renaming.name.trim() })) setRenaming(null);
   }
 
-  const wear = (s, o) => setLook((l) => ({ ...l, slots: { ...l.slots, [s.id]: o.id } }));
+  // As kids get it: a piece that hides this slot (the Minecraft chest, the top) comes off.
+  const wear = (s, o) => setLook((l) => ({ ...l, slots: pick(parts, l.slots, s.id, o.id) }));
 
   // Puts the piece on (with what its group's pictures are taken with, and
   // what its own are), takes its picture and saves it. False if there's
@@ -185,6 +186,12 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
             <span className="grow">
               <b>{o.label}</b>{was(o)}
               {inHidden && <span className="muted small"> · in {s.label}</span>}
+              {o.finish && finishSet(parts, o.finish) && (
+                <span className="muted small"> · {finishSet(parts, o.finish).label} look: {finishSet(parts, o.finish).options.find((f) => f.id === o.id)?.label || o.id}</span>
+              )}
+              {o.hides?.length > 0 && (
+                <span className="muted small"> · takes off the {o.hides.map((h) => parts.slots.find((x) => x.id === h)?.label || h).join(' and ')}</span>
+              )}
               <br /><span className="small">{starting ? '⭐ Starting choice · free' : o.price ? `🪙 ${num(o.price)} credits` : 'Free'}</span>
               {colorChoice(s, o)}
             </span>
@@ -267,7 +274,14 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
                 )}
               </div>
               {tabColor && <p className="muted small">{tabColor.label}: one color for the group, kept when they change pieces. {modeHelp(tabColor)}</p>}
-              {slot.options.filter((o) => !o.hidden).map((o) => piece(slot, o))}
+              {slot.options.some((o) => o.finish) && (
+                <p className="muted small">Pieces with a look (like Minecraft: diamond, copper…) are one piece for kids, with the looks as swatches under it.
+                  Each look keeps its own price. Rename the looks on the Avatars page.</p>
+              )}
+              {hiddenSlots(parts, look.slots)[slot.id] && (
+                <p className="muted small">🙈 Hidden now under the {hiddenSlots(parts, look.slots)[slot.id].option.label}: putting one of these on takes it off.</p>
+              )}
+              <div className="parts-pieces">{slot.options.filter((o) => !o.hidden).map((o) => piece(slot, o))}</div>
               {slot.options.some((o) => o.hidden) && (
                 <p className="muted small">{slot.options.filter((o) => o.hidden).length} hidden: see 🙈 Hidden pieces.</p>
               )}

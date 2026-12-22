@@ -44,11 +44,13 @@ export default function AvatarsTab({ onAuthLost }) {
   // Whether kids can change their avatar's look (Make it mine).
   const [canMake, setCanMake] = useState(null);
   const [colorRows, setColorRows] = useState(null); // settings.avatarColors
+  const [finishNames, setFinishNames] = useState({}); // settings.avatarFinishNames
   useEffect(() => {
     call(() => api.get('/api/settings')).then((s) => {
       if (!s) return;
       setCanMake(s.makeItMine !== false);
       setColorRows(s.avatarColors);
+      setFinishNames(s.avatarFinishNames || {});
     });
   }, []);
   async function setMake(on) {
@@ -60,6 +62,16 @@ export default function AvatarsTab({ onAuthLost }) {
     const s = await call(() => api.put('/api/parent/settings', { avatarColors: rows }));
     if (s) {
       setColorRows(s.avatarColors);
+      await load();
+    }
+  }
+
+  // A finish's new name (empty: the parts set's own), in every avatar that has it.
+  async function renameFinish(setId, finishId, name) {
+    const names = { ...finishNames, [setId]: { ...(finishNames[setId] || {}), [finishId]: name } };
+    const s = await call(() => api.put('/api/parent/settings', { avatarFinishNames: names }));
+    if (s) {
+      setFinishNames(s.avatarFinishNames || {});
       await load();
     }
   }
@@ -195,7 +207,7 @@ export default function AvatarsTab({ onAuthLost }) {
               : 'Hidden from the kids: they can pick an avatar, watch it move and pick a background, but not change its look.'}</span></span>
         </label>
       )}
-      {colorRows && <AvatarColors rows={colorRows} onSave={saveColorRows} />}
+      {colorRows && <AvatarColors rows={colorRows} onSave={saveColorRows} finishSets={finishSetsOf(data.avatars)} onRenameFinish={renameFinish} />}
 
       {preview && (
         <section className="card stack">
@@ -308,4 +320,11 @@ function partsLine(parts) {
   const slots = parts.slots.map((s) => `${s.label} (${s.options.filter((o) => !o.hidden).length})`);
   const colors = parts.colors.map((c) => c.label);
   return `Kids can change: ${[...slots, ...colors].join(', ')}`;
+}
+
+// The finish sets (the Minecraft armor's looks) in the avatars' parts, each once.
+function finishSetsOf(avatars) {
+  const out = new Map();
+  for (const a of avatars) for (const f of a.parts?.finishes || []) if (!out.has(f.id)) out.set(f.id, f);
+  return [...out.values()];
 }

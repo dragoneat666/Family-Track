@@ -245,6 +245,13 @@ function cleanParts(raw, files) {
         // picked (the hoodie's hood, which the braid lies on).
         const groups = (Array.isArray(o.colliderGroups) ? o.colliderGroups : []).map((g) => text(g, 100)).filter(Boolean).slice(0, 20);
         if (groups.length) opt.colliderGroups = [...new Set(groups)];
+        // hides: slots this piece takes off while worn (the Minecraft chest
+        // hides the top); picking something in one of them takes it off.
+        const hides = [...new Set((Array.isArray(o.hides) ? o.hides : []).map(String).filter((h) => ID.test(h) && h !== id))].slice(0, 10);
+        if (hides.length) opt.hides = hides;
+        // finish: this option is one look of a finish set (copper of the
+        // Minecraft armor); its id is the finish's id.
+        if (o.finish != null) opt.finish = String(o.finish);
       } else {
         opt.restingFace = {};
         for (const [n, w] of Object.entries(o.restingFace || {}).slice(0, 20)) {
@@ -266,6 +273,28 @@ function cleanParts(raw, files) {
     return { id, label: label(s.label, id), kind: s.kind, ...(material ? { material } : {}), ...(preview ? { preview } : {}), ...(focus ? { focus } : {}),
       ...(previewWith ? { previewWith } : {}), default: def, options };
   });
+  // finishes: sets of looks one piece comes in (the Minecraft armor in
+  // diamond, copper, iron and gold), shown to kids as one piece with a row of
+  // swatches. Each look is an option of its own (its own price) that names
+  // the set (finish) and has the look's id.
+  const finishes = (Array.isArray(raw.finishes) ? raw.finishes : []).slice(0, 10).map((f) => {
+    const id = uniqueId(f.id, 'finishes');
+    const options = (Array.isArray(f.options) ? f.options : []).slice(0, 20).map((x) => ({
+      id: uniqueId(x.id, `finish ${id}`), label: label(x.label, String(x.id)), swatch: HEX.test(x.swatch || '') ? x.swatch.toLowerCase() : '#cccccc'
+    }));
+    if (!options.length) throw bad(`finish ${id} has no options`);
+    return { id, label: label(f.label, id), options };
+  });
+  for (const s of slots) {
+    for (const o of s.options) {
+      for (const h of o.hides || []) if (!slots.some((x) => x.id === h)) throw bad(`${s.id}/${o.id} hides ${h}, and there's no slot ${h}`);
+      if (o.finish == null) continue;
+      const f = finishes.find((x) => x.id === o.finish);
+      if (!f) throw bad(`${s.id}/${o.id}: there's no finish ${o.finish}`);
+      if (!f.options.some((x) => x.id === o.id)) throw bad(`${s.id}/${o.id}: finish ${f.id} has no look ${o.id} (the option's id is the look's)`);
+      if (colors.some((c) => c.byOption?.[o.id] && c.slot === s.id)) throw bad(`${s.id}/${o.id} is a finish and in a tab color: a finish has no color`);
+    }
+  }
   for (const c of colors) {
     const s = c.onlyWith && slots.find((x) => x.id === c.onlyWith.slot);
     if (c.onlyWith && !s?.options.some((o) => o.id === c.onlyWith.option)) throw bad(`color ${c.id}: onlyWith names no slot option ${c.onlyWith.slot}/${c.onlyWith.option}`);
@@ -277,7 +306,7 @@ function cleanParts(raw, files) {
     }
   }
   if (!colors.length && !slots.length) throw bad('no colors or slots');
-  return { base: { id: text(raw.base?.id, 40) || null, label: text(raw.base?.label, 40) || null }, colors, slots };
+  return { base: { id: text(raw.base?.id, 40) || null, label: text(raw.base?.label, 40) || null }, colors, slots, ...(finishes.length ? { finishes } : {}) };
 }
 
 // Every material a color tints (a tab color: all its pieces').
@@ -377,7 +406,7 @@ const editsOf = (a) => (a.parts_edits ? JSON.parse(a.parts_edits) : {});
 // The parts set with a grown-up's changes on: new names (fileLabel keeps the
 // parts set's own), starting choices, hidden: true on hidden pieces, the
 // pictures the app took as thumbs, and prices in credits (none: free).
-function withEdits(parts, edits, rows = getSettings().avatarColors) {
+function withEdits(parts, edits, rows = getSettings().avatarColors, finishNames = getSettings().avatarFinishNames) {
   const named = (x, e) => (e?.label ? { ...x, label: e.label, fileLabel: x.label } : x);
   // The swatches kids pick from: the grown-up's row (if the color names one
   // and the row has colors), else its own. ownSwatches: for the parts viewer.
@@ -387,6 +416,8 @@ function withEdits(parts, edits, rows = getSettings().avatarColors) {
   };
   return {
     ...parts,
+    // The finishes' names the grown-up gave them (Avatars page), in every avatar.
+    ...(parts.finishes ? { finishes: parts.finishes.map((f) => ({ ...f, options: f.options.map((x) => named(x, { label: finishNames?.[f.id]?.[x.id] })) })) } : {}),
     colors: parts.colors.map((c) => {
       const ce = edits.colors?.[c.id];
       if (!c.byOption) return { ...named(c, ce), ...swatchesFor(c, c.palette, ce?.colorMode === 'own' ? 'own' : 'palette') };

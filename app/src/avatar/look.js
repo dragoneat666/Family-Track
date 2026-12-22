@@ -16,7 +16,11 @@ import * as THREE from 'three';
 // anything missing is the parts set's default, and so is a piece a grown-up
 // hid (hidden: true) unless { hidden: true } is asked for (the parts viewer).
 // A show option may name several parts (nodes) and an armLimit: the moves
-// it rules out while worn (see avatarScene.js).
+// it rules out while worn (see avatarScene.js), and hides: slots it takes
+// off while worn (picking one of those takes it off instead).
+// Finishes: options that are one piece in different looks (the Minecraft
+// chest in diamond, copper, iron and gold); kids see one piece with a row of
+// finish swatches. Each finish stays its own option, with its own price.
 // A tab color ({ slot, byOption }) is one color for a slot, kept when the
 // kid wears another piece there: each piece has its own materials and
 // default (as it's painted), and a piece that's locked, or a tab color
@@ -30,6 +34,37 @@ export const nodesOf = (option) => option?.nodes || (option?.node ? [option.node
 
 // A tab color's piece for what's worn (none: no color for it).
 export const tabPiece = (c, slots) => c.byOption?.[slots?.[c.slot]] || null;
+
+// The slots a worn piece takes off (its hides: the Minecraft chest hides the
+// top): { <hidden slot>: { slot, option } of the piece hiding it }.
+export function hiddenSlots(parts, slots) {
+  const out = {};
+  for (const s of parts?.slots || []) {
+    const o = s.options.find((x) => x.id === slots?.[s.id]);
+    for (const h of o?.hides || []) if (h !== s.id && !out[h]) out[h] = { slot: s, option: o };
+  }
+  return out;
+}
+
+// The slots after a kid picks option in slot: a piece that hides that slot
+// comes off (picking a top takes the Minecraft chest off), back to the
+// slot's "none" (else a piece with no parts, else its starting choice).
+export function pick(parts, slots, slotId, option) {
+  const next = { ...slots, [slotId]: option };
+  for (const s of parts?.slots || []) {
+    if (s.id === slotId) continue;
+    const worn = s.options.find((o) => o.id === next[s.id]);
+    if (!worn?.hides?.includes(slotId)) continue;
+    const ok = s.options.filter((o) => !o.hidden && !o.hides?.includes(slotId));
+    const off = ok.find((o) => o.id === 'none') || ok.find((o) => !nodesOf(o).length) || ok.find((o) => o.id === s.default) || ok[0];
+    if (off) next[s.id] = off.id;
+  }
+  return next;
+}
+
+// A finish set (parts.finishes: the Minecraft armor's diamond, copper, iron
+// and gold) and the options of a slot that are its finishes.
+export const finishSet = (parts, id) => (parts?.finishes || []).find((f) => f.id === id) || null;
 
 // The look with every color and slot filled in from the defaults (a tab
 // color nobody picked stays out: each piece shows its own default).
@@ -182,23 +217,29 @@ export class AvatarLook {
     }
     const resting = {};
     const pictures = [];
+    // What shows: a slot another worn piece hides (the top under the
+    // Minecraft chest) shows none of its parts. The look keeps its choice.
+    const hidden = hiddenSlots(this.parts, slots);
+    const shown = {};
+    for (const s of this.parts.slots || []) shown[s.id] = hidden[s.id] && s.kind === 'show' ? null : slots[s.id];
+    const was = this.applied.shown || this.applied.slots;
     for (const s of this.parts.slots || []) {
       const opt = s.options.find((o) => o.id === slots[s.id]);
       if (s.kind === 'texture' && this.applied.slots[s.id] !== slots[s.id]) {
         pictures.push(this.picture(s.material, opt?.texture || null));
-      } else if (s.kind === 'show' && this.applied.slots[s.id] !== slots[s.id]) {
-        this.show(s, slots[s.id]);
+      } else if (s.kind === 'show' && was[s.id] !== shown[s.id]) {
+        this.show(s, shown[s.id]);
       } else if (s.kind === 'restingFace') {
         Object.assign(resting, opt?.restingFace || {});
       }
     }
-    this.colliders(slots);
+    this.colliders(shown);
     // The moves the pieces worn now rule out (the diamond chest's shoulder boxes).
     this.armLimits = (this.parts.slots || []).filter((s) => s.kind === 'show')
-      .map((s) => s.options.find((o) => o.id === slots[s.id])?.armLimit).filter(Boolean);
+      .map((s) => s.options.find((o) => o.id === shown[s.id])?.armLimit).filter(Boolean);
     this.resting = resting;
     for (const n of Object.keys(resting)) this.touched.add(n);
-    this.applied = { colors, slots, tinted };
+    this.applied = { colors, slots, shown, tinted };
     await Promise.all(pictures);
   }
 

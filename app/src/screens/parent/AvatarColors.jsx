@@ -6,17 +6,28 @@ import { Sheet } from '../../lists/ui.jsx';
 // uses, so kids pick from these instead of each piece's own colors (unless
 // the parts viewer sets a piece to its own colors, or none). An empty row:
 // each piece's own colors.
+// Below them, the finish sets (the Minecraft armor's diamond, copper, iron and
+// gold): looks that come with the avatar's files, so they can be renamed here
+// but not added.
 const ROWS = [
   ['eye', '👁️ Eye colors'],
   ['hair', '💇 Hair colors'],
   ['clothing', '👕 Clothing colors (clothes, shoes, armor, wings…)']
 ];
 
-export default function AvatarColors({ rows, onSave }) {
+export default function AvatarColors({ rows, onSave, finishSets = [], onRenameFinish }) {
   const [adding, setAdding] = useState({ eye: '#3b82f6', hair: '#5b3a29', clothing: '#e53935' });
   const [busy, setBusy] = useState(false);
   // The color that was tapped: { key, hex, value } (value = the new color).
   const [picked, setPicked] = useState(null);
+  // The finish being renamed: { set, finish, value }.
+  const [naming, setNaming] = useState(null);
+  async function rename(value) {
+    setBusy(true);
+    await onRenameFinish(naming.set.id, naming.finish.id, value.trim());
+    setBusy(false);
+    setNaming(null);
+  }
 
   async function save(key, list) {
     setBusy(true);
@@ -59,6 +70,33 @@ export default function AvatarColors({ rows, onSave }) {
           </div>
         );
       })}
+      {finishSets.map((set) => (
+        <div key={set.id} className="stack avatar-color-row">
+          <span className="small"><b>⛏️ {set.label}</b><span className="muted"> · its looks come with the avatar: tap one to rename it</span></span>
+          <div className="creator-swatches">
+            {set.options.map((f) => (
+              <button key={f.id} className="creator-finish" disabled={busy} title={`${f.label}: tap to rename it`}
+                onClick={() => setNaming({ set, finish: f, value: f.label })}>
+                <span className="creator-swatch" style={{ background: f.swatch }} />
+                <span>{f.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+      {naming && (
+        <Sheet title={`⛏️ ${naming.set.label}: ${naming.finish.fileLabel || naming.finish.label}`} closeLabel="Cancel" onClose={() => setNaming(null)}>
+          <form className="stack" onSubmit={(e) => { e.preventDefault(); rename(naming.value); }}>
+            <label className="stack small">Its name for kids
+              <input value={naming.value} maxLength={30} autoFocus onChange={(e) => setNaming({ ...naming, value: e.target.value })} />
+            </label>
+            <button className="btn primary" disabled={busy || !naming.value.trim() || naming.value.trim() === naming.finish.label}>Save name</button>
+            {naming.finish.fileLabel && (
+              <button type="button" className="btn" disabled={busy} onClick={() => rename('')}>Back to “{naming.finish.fileLabel}”</button>
+            )}
+          </form>
+        </Sheet>
+      )}
       {picked && (
         <Sheet title={pickedLabel} closeLabel="Cancel" onClose={() => setPicked(null)}>
           <div className="avatar-color-edit">
