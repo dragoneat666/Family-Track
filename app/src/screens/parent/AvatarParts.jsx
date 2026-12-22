@@ -154,6 +154,72 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
       <span className="muted small">0: free, every kid has it straight away</span>
     </form>
   );
+  // A finish set's pieces in a group (the Minecraft chest in diamond, copper,
+  // iron and gold) are one entry, as kids see them: its dots put a look on,
+  // and its prices are set together.
+  function finishGroup(s, set) {
+    const key = `f-${s.id}-${set.id}`;
+    const looks = s.options.filter((o) => o.finish === set.id && !o.hidden);
+    const on = looks.find((o) => o.id === look.slots[s.id]);
+    const shown = on || looks[0];
+    const label = (o) => set.options.find((f) => f.id === o.id)?.label || o.label;
+    const swatch = (o) => set.options.find((f) => f.id === o.id)?.swatch;
+    const price = (o) => (s.default === o.id ? '⭐ free' : o.price ? num(o.price) : 'free');
+    return (
+      <div key={key} className={`parts-piece${on ? ' active' : ''}`}>
+        <button className="parts-thumb" title="Put it on" onClick={() => wear(s, shown)}>{thumb(shown)}</button>
+        {pricing?.key === key ? (
+          <form className="stack grow" onSubmit={async (e) => {
+            e.preventDefault();
+            for (const o of looks) {
+              const p = Number(pricing.prices[o.id]) || 0;
+              if (s.default !== o.id && p !== (o.price || 0) && !(await edit({ slot: s.id, option: o.id, price: p }))) return;
+            }
+            setPricing(null);
+          }}>
+            {looks.filter((o) => s.default !== o.id).map((o) => (
+              <label key={o.id} className="row small finish-price">
+                <span className="finish-dots"><span style={{ background: swatch(o) }} /></span>
+                <span className="grow">{label(o)}</span>
+                <input type="number" min="0" max="100000" step="10" placeholder="0" value={pricing.prices[o.id]} style={{ width: '7em' }}
+                  onChange={(e) => setPricing({ ...pricing, prices: { ...pricing.prices, [o.id]: e.target.value } })} />
+              </label>
+            ))}
+            <span className="row wrap">
+              <button className="btn primary small">Save</button>
+              <button type="button" className="btn small" onClick={() => setPricing(null)}>Cancel</button>
+              <span className="muted small">0: free, every kid has it straight away</span>
+            </span>
+          </form>
+        ) : (
+          <>
+            <span className="grow">
+              <b>{set.label}</b>
+              <span className="finish-dots finish-pick">
+                {looks.map((o) => (
+                  <button key={o.id} className={o.id === look.slots[s.id] ? 'on' : ''} style={{ background: swatch(o) }}
+                    title={`${label(o)}: put it on`} aria-label={label(o)} onClick={() => wear(s, o)} />
+                ))}
+              </span>
+              {shown.hides?.length > 0 && (
+                <span className="muted small"> · takes off the {shown.hides.map((h) => parts.slots.find((x) => x.id === h)?.label || h).join(' and ')}</span>
+              )}
+              <br /><span className="small">🪙 {looks.map((o) => `${label(o)} ${price(o)}`).join(' · ')}</span>
+              <br /><span className="muted small">Rename it and its looks on the Avatars page (🎨 Avatar colors).</span>
+            </span>
+            <span className="row wrap parts-buttons">
+              <button className="btn small" onClick={() => { setRenaming(null); setPricing({ key, prices: Object.fromEntries(looks.map((o) => [o.id, o.price || ''])) }); }}>🪙 Prices</button>
+              <button className="btn small" disabled={!!busy} title={`Take the ${label(shown)} picture from the way the avatar is turned`} onClick={() => takeOne(s, shown)}>📷 {label(shown)}</button>
+              {!looks.some((o) => s.default === o.id) && (
+                <button className="btn small" onClick={async () => { for (const o of looks) if (!(await edit({ slot: s.id, option: o.id, hidden: true }))) return; }}>🙈 Hide all</button>
+              )}
+            </span>
+          </>
+        )}
+      </div>
+    );
+  }
+
   const startRename = (key, body, x) => { setPricing(null); setRenaming({ key, body, name: x.label, fileLabel: x.fileLabel || x.label }); };
   const was = (x) => x.fileLabel && <span className="muted small"> · was {x.fileLabel}</span>;
   const thumb = (o) => (o.thumb ? <AuthImg src={partUrl(avatar, o.thumb)} alt="" /> : <span className="creator-noimg">{o.label[0]}</span>);
@@ -276,14 +342,16 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
                 )}
               </div>
               {tabColor && <p className="muted small">{tabColor.label}: one color for the group, kept when they change pieces. {modeHelp(tabColor)}</p>}
-              {slot.options.some((o) => o.finish) && (
-                <p className="muted small">Pieces with a look (like Minecraft: diamond, copper…) are one piece for kids, with the looks as swatches under it.
-                  Each look keeps its own price. Rename the looks on the Avatars page.</p>
-              )}
+
               {hiddenSlots(parts, look.slots)[slot.id] && (
                 <p className="muted small">🙈 Hidden now under the {hiddenSlots(parts, look.slots)[slot.id].option.label}: putting one of these on takes it off.</p>
               )}
-              <div className="parts-pieces">{slot.options.filter((o) => !o.hidden).map((o) => piece(slot, o))}</div>
+              <div className="parts-pieces">{slot.options.filter((o) => !o.hidden).map((o, i, shown) => {
+                const set = o.finish && finishSet(parts, o.finish);
+                if (!set) return piece(slot, o);
+                // The set's entry where its first look is; its other looks are in it.
+                return shown.findIndex((x) => x.finish === o.finish) === i ? finishGroup(slot, set) : null;
+              })}</div>
               {slot.options.some((o) => o.hidden) && (
                 <p className="muted small">{slot.options.filter((o) => o.hidden).length} hidden: see 🙈 Hidden pieces.</p>
               )}

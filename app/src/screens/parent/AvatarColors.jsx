@@ -84,7 +84,10 @@ export default function AvatarColors({ rows, onSave, finishSets = [], onRenameFi
       })}
       {finishSets.map((set) => (
         <div key={set.id} className="stack avatar-color-row">
-          <span className="small"><b>⛏️ {set.label}</b><span className="muted"> · its looks come with the avatar: tap one to rename it or set its prices</span></span>
+          <span className="small">
+            <button className="link-button" disabled={busy} title="Rename it"
+              onClick={() => setNaming({ set, finish: { id: '_name', label: set.label, fileLabel: set.fileLabel }, mode: 'rename', value: set.label })}><b>⛏️ {set.label}</b> ✏️</button>
+            <span className="muted"> · its looks come with the avatar: tap one to rename it or set its prices</span></span>
           <div className="creator-swatches">
             {set.options.map((f) => (
               <button key={f.id} className="creator-finish" disabled={busy} title={`${f.label}: tap to rename it or set its prices`}
@@ -97,7 +100,7 @@ export default function AvatarColors({ rows, onSave, finishSets = [], onRenameFi
         </div>
       ))}
       {naming && (
-        <Sheet title={`⛏️ ${naming.set.label}: ${naming.finish.label}`} closeLabel="Cancel" onClose={() => setNaming(null)}>
+        <Sheet title={naming.finish.id === '_name' ? `⛏️ ${naming.set.label}` : `⛏️ ${naming.set.label}: ${naming.finish.label}`} closeLabel="Cancel" onClose={() => setNaming(null)}>
           {!naming.mode && (
             <>
               <button className="btn" onClick={() => setNaming({ ...naming, mode: 'rename' })}>✏️ Rename</button>

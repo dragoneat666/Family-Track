@@ -416,8 +416,9 @@ function withEdits(parts, edits, rows = getSettings().avatarColors, finishNames 
   };
   return {
     ...parts,
-    // The finishes' names the grown-up gave them (Avatars page), in every avatar.
-    ...(parts.finishes ? { finishes: parts.finishes.map((f) => ({ ...f, options: f.options.map((x) => named(x, { label: finishNames?.[f.id]?.[x.id] })) })) } : {}),
+    // The finishes' names the grown-up gave them (Avatars page), in every
+    // avatar; _name is the set's own (no option id starts with _).
+    ...(parts.finishes ? { finishes: parts.finishes.map((f) => ({ ...named(f, { label: finishNames?.[f.id]?._name }), options: f.options.map((x) => named(x, { label: finishNames?.[f.id]?.[x.id] })) })) } : {}),
     colors: parts.colors.map((c) => {
       const ce = edits.colors?.[c.id];
       if (!c.byOption) return { ...named(c, ce), ...swatchesFor(c, c.palette, ce?.colorMode === 'own' ? 'own' : 'palette') };

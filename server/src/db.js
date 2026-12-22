@@ -806,7 +806,7 @@ const DEFAULT_SETTINGS = {
   // viewer). An empty row: each piece's own colors.
   avatarColors: { eye: [], hair: [], clothing: [] },
   // New names for finishes (the Minecraft armor's looks), the same in every
-  // avatar: { <finish set>: { <finish>: name } }.
+  // avatar: { <finish set>: { <finish>: name, _name: the set's name } }.
   avatarFinishNames: {},
   showTrackingInfo: false
 };
