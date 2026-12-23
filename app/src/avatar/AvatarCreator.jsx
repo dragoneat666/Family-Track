@@ -12,7 +12,9 @@ import { num } from '../credits/data.js';
 // only save what's theirs. Colors are free. Finishes (the Minecraft chest in
 // diamond, copper, iron or gold) are one piece with a row of swatches, each
 // its own option with its own price. A piece that hides a slot (the chest
-// hides the top) comes off when the kid picks something in that slot.
+// hides the top) comes off when the kid picks something in that slot. A
+// piece other pieces cover all of (a shirt under the robot chest and robot
+// arms) stays picked, with a note that it shows when they come off.
 const NO_MOVES = [];
 
 export default function AvatarCreator({ avatar, look, backdrop, owned, credits, onBuy, onSave, onClose }) {
@@ -26,6 +28,8 @@ export default function AvatarCreator({ avatar, look, backdrop, owned, credits, 
   const changed = JSON.stringify(draft) !== JSON.stringify(fullLook(parts, look));
 
   const [buying, setBuying] = useState(false);
+  // What the avatar wearing the draft can't show (AvatarLook.covered()).
+  const [covered, setCovered] = useState({});
   const mine = (s, o) => !o.price || !owned || (owned[s.id] || []).includes(o.id);
   // The pieces it's wearing that the kid hasn't bought yet.
   const locked = parts.slots.map((s) => ({ s, o: s.options.find((o) => o.id === draft.slots[s.id]) })).filter(({ s, o }) => o && !mine(s, o));
@@ -53,6 +57,7 @@ export default function AvatarCreator({ avatar, look, backdrop, owned, credits, 
   const under = hiddenSlots(parts, draft.slots);
   const s = section?.slot;
   const underHere = s && under[s.id];
+  const coveredHere = s && !underHere && covered[s.id]?.length ? covered[s.id] : null;
   // The slot's pieces as kids see them: each finish set is one tile.
   const tiles = [];
   if (s) {
@@ -107,7 +112,8 @@ export default function AvatarCreator({ avatar, look, backdrop, owned, credits, 
       </header>
       {error && <p className="error">{error}</p>}
       {/* No added moves here: the built-in standing about keeps its hands away from its face. */}
-      <AvatarStage avatar={avatar} moves={NO_MOVES} look={draft} backdrop={backdrop} auto={false} focus={section?.focus} />
+      <AvatarStage avatar={avatar} moves={NO_MOVES} look={draft} backdrop={backdrop} auto={false} focus={section?.focus}
+        onLook={(scene) => setCovered(scene.appearance?.covered() || {})} />
       <div className="creator-panel">
         <div className="creator-tabs">
           {sections.map((s) => (
@@ -127,6 +133,7 @@ export default function AvatarCreator({ avatar, look, backdrop, owned, credits, 
           </div>
         )}
         {underHere && <p className="small muted creator-under">🙈 Hidden under the {underHere.option.label}: picking one here takes it off.</p>}
+        {coveredHere && <p className="small muted creator-under">🙈 Under the {coveredHere.map((c) => c.option.label).join(' and the ')}: what you pick here shows when {coveredHere.length === 1 ? 'it comes' : 'they come'} off.</p>}
         {finishes && (
           <div className="creator-swatches" aria-label={finishes.label}>
             <span className="small muted">{finishes.label}</span>

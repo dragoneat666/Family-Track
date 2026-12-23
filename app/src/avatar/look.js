@@ -243,6 +243,48 @@ export class AvatarLook {
     await Promise.all(pictures);
   }
 
+  // The slots whose worn piece is on but can't be seen, because other
+  // slots' pieces cover all of it (the robot chest and robot arms over a
+  // shirt: each slot's "none" holds the body parts that piece covers, so
+  // with both on, every part of the shirt sits in a hidden group):
+  // { <slot>: [{ slot, option } of each piece covering it] }. A slot that a
+  // piece hides outright (hiddenSlots) isn't listed.
+  covered() {
+    const out = {};
+    const { slots, shown } = this.applied;
+    if (!shown) return out;
+    const owners = new Map();
+    for (const s of this.parts?.slots || []) {
+      if (s.kind !== 'show') continue;
+      for (const o of s.options) for (const n of nodesOf(o)) if (!owners.has(n)) owners.set(n, s);
+    }
+    const root = this.vrm.scene;
+    for (const s of this.parts?.slots || []) {
+      if (s.kind !== 'show' || !shown[s.id]) continue;
+      const by = new Map();
+      let meshes = 0;
+      let seen = false;
+      for (const n of nodesOf(s.options.find((o) => o.id === shown[s.id]))) {
+        root.getObjectByName(n)?.traverse((m) => {
+          if (seen || !m.isMesh) return;
+          meshes++;
+          const off = [];
+          for (let x = m; x && x !== root; x = x.parent) if (!x.visible) off.push(x);
+          if (!off.length) { seen = true; return; }
+          for (const x of off) {
+            // Only a piece that's worn covers (not a slot's "none").
+            const owner = owners.get(x.name);
+            const worn = owner && owner.id !== s.id && owner.options.find((o) => o.id === slots[owner.id]);
+            if (worn && worn.id !== 'none' && nodesOf(worn).length) by.set(owner.id, owner);
+          }
+        });
+      }
+      if (seen || !meshes || !by.size) continue;
+      out[s.id] = [...by.values()].map((o) => ({ slot: o, option: o.options.find((x) => x.id === slots[o.id]) })).filter((c) => c.option);
+    }
+    return out;
+  }
+
   // Each frame, around vrm.update(): three-vrm sets face shapes used by
   // expressions back each update, and leaves the others, so clear what we
   // set, let it update, then add the resting face on top.
