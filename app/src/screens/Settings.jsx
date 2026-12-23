@@ -8,6 +8,7 @@ import { Sheet } from '../lists/ui.jsx';
 import AccountsTab from './parent/AccountsTab.jsx';
 import DevicesTab from './parent/DevicesTab.jsx';
 import NotifyStatus from './NotifyStatus.jsx';
+import WeatherSettings from '../weather/WeatherSettings.jsx';
 
 export default function Settings({ account, onBack, onSwitch, onChangeServer, onAuthLost }) {
   const [showing, setShowing] = useState(null); // 'accounts' | 'devices'
@@ -107,6 +108,8 @@ export default function Settings({ account, onBack, onSwitch, onChangeServer, on
             <p className="muted small">Who is in the family, and which phones and tablets are signed in.</p>
           </div>
         )}
+
+        {account.isParent && <WeatherSettings />}
 
         {account.isParent && (
           <form className="card stack" onSubmit={changePin}>

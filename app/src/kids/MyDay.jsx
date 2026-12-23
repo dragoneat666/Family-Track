@@ -4,10 +4,11 @@ import { timeText } from '../reminders/data.js';
 import { holidaysBetween } from '../calendar/holidays.js';
 import { todayDay, addDays, fromDay, daysBetween, WEEKDAYS, MONTHS, ageOn, itemKey } from '../calendar/data.js';
 import { Photo } from '../recipes/Photo.jsx';
+import { useWeather, looks, kidTip, hoursOn, dayOf } from '../weather/weather.js';
 
 // What a kid sees of the calendar: My Day on their home screen (today's
 // things and their reminders, with Done, and what's for dinner) and My Week
-// (the next seven days).
+// (the next seven days), each with the weather at home.
 // Their own things, the whole family's, everyone's birthdays and holidays;
 // never grown-ups-only ones (the server leaves those out for kids). The
 // last answer is kept on the tablet, so it still shows with no server.
@@ -157,9 +158,58 @@ function Rows({ things, reminders, day, reload, empty }) {
   );
 }
 
+// The weather now and today (from 5 PM on, what to wear tomorrow), under
+// My Day's title. Nothing until a grown-up picks the place.
+const STALE_MS = 3 * 60 * 60 * 1000;
+const hourNow = () => {
+  const d = new Date();
+  return `${toDayText(d)}T${String(d.getHours()).padStart(2, '0')}`;
+};
+const toDayText = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+function WeatherNow({ w, today }) {
+  const d = dayOf(w, today);
+  if (!d) return null;
+  const evening = new Date().getHours() >= 17;
+  const next = dayOf(w, addDays(today, 1));
+  const from = hourNow();
+  const tip = evening && next
+    ? kidTip(next, hoursOn(w, next.day), w.units, '')
+    : kidTip(d, hoursOn(w, today).filter((h) => h.at.slice(0, 13) >= from), w.units);
+  // The temperature now only while it's fresh (else just the day).
+  const now = w.now && Date.now() - (w.at || 0) < STALE_MS ? w.now : null;
+  const l = looks(now ? now.code : d.code, now ? now.day : true);
+  return (
+    <div className="myday-weather">
+      <div className="myday-weather-row">
+        <span className="myday-weather-icon">{l.emoji}</span>
+        {now?.temp != null && <span className="myday-weather-now">{now.temp}°</span>}
+        <span className="myday-weather-day"><b>{l.word || looks(d.code).word}</b><small>High {d.hi}° · Low {d.lo}°</small></span>
+      </div>
+      {tip && <p className="myday-weather-tip">{evening && next ? 'Tomorrow: ' : ''}{tip}</p>}
+    </div>
+  );
+}
+
+// One day of My Week: its weather, small, and what to wear.
+function WeatherDay({ w, day, today }) {
+  const d = dayOf(w, day);
+  if (!d) return null;
+  const l = looks(d.code);
+  const from = hourNow();
+  const tip = kidTip(d, hoursOn(w, day).filter((h) => h.at.slice(0, 13) >= from), w.units, day === today ? ' today' : '');
+  return (
+    <div className="myweek-weather">
+      <span className="myweek-weather-sum">{l.emoji} {l.word} · {d.hi}° / {d.lo}°{(d.rain ?? 0) >= 30 ? ` · 💧 ${d.rain}%` : ''}</span>
+      {tip && <small>{tip}</small>}
+    </div>
+  );
+}
+
 // The card on a kid's home screen. Tapping it opens My Week.
 export function MyDayCard({ profile, onWeek }) {
   const { data, today, reload } = useMyDay(profile);
+  const weather = useWeather();
   const things = dayItems(data, today, profile);
   const reminders = data?.day === today ? data.reminders : [];
   const tomorrow = dayItems(data, addDays(today, 1), profile).filter((it) => !it.holiday);
@@ -169,6 +219,7 @@ export function MyDayCard({ profile, onWeek }) {
         <span className="myday-title">📅 My Day</span>
         <span className="myday-date">{WEEKDAYS[fromDay(today).getDay()]}, {dateText(today)}</span>
       </header>
+      {weather && <WeatherNow w={weather} today={today} />}
       {!data && <p className="myday-empty">Getting your day…</p>}
       {data && (
         <Rows things={things} reminders={reminders} day={today} reload={reload} empty="Nothing planned today" />
@@ -185,6 +236,7 @@ export function MyDayCard({ profile, onWeek }) {
 // The next seven days, today first.
 export function MyWeek({ profile, onExit }) {
   const { data, today, reload } = useMyDay(profile);
+  const weather = useWeather();
   const days = Array.from({ length: WEEK }, (_, i) => addDays(today, i));
   return (
     <div className="kid-page myweek" style={{ '--c': profile.color }}>
@@ -205,6 +257,7 @@ export function MyWeek({ profile, onExit }) {
             return (
               <section key={d} className={cls.join(' ')}>
                 <h2><span>{dayName(d, today)}</span><small>{dayName(d, today) === WEEKDAYS[weekday] ? dateText(d) : `${WEEKDAYS[weekday]}, ${dateText(d)}`}</small></h2>
+                {weather && <WeatherDay w={weather} day={d} today={today} />}
                 <Rows things={things} reminders={reminders} day={d} reload={reload} empty="Nothing planned" />
                 <Dinner data={data} day={d} />
               </section>

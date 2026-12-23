@@ -754,7 +754,20 @@ const MIGRATIONS = [
   ALTER TABLE profiles ADD COLUMN theme_id INTEGER REFERENCES scene_groups(id) ON DELETE SET NULL;
   UPDATE profiles SET theme_id = (SELECT c.group_id FROM profile_characters pc JOIN characters c ON c.id = pc.character_id
     WHERE pc.profile_id = profiles.id AND pc.active = 1 AND c.kind = 'scene');
-  `
+  `,
+  // Sleep sounds (sleep.js): the built-in ones (builtin: their key; rows
+  // added by the server) and the ones a grown-up adds (a WAV loop each).
+  `CREATE TABLE sleep_sounds (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    emoji TEXT NOT NULL DEFAULT '🎵',
+    builtin TEXT UNIQUE,
+    hidden INTEGER NOT NULL DEFAULT 0,
+    sort INTEGER NOT NULL DEFAULT 0,
+    version INTEGER NOT NULL DEFAULT 0,
+    bytes INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );`
 ];
 
 const current = db.prepare('PRAGMA user_version').get().user_version;
@@ -808,6 +821,10 @@ const DEFAULT_SETTINGS = {
   // New names for finishes (the Minecraft armor's looks), the same in every
   // avatar: { <finish set>: { <finish>: name, _name: the set's name } }.
   avatarFinishNames: {},
+  // The weather on kids' My Day and My Week (weather.js): the place a
+  // grown-up picked ({ name, lat, lon }, null = no weather) and 'F' or 'C'.
+  weatherPlace: null,
+  weatherUnits: 'F',
   showTrackingInfo: false
 };
 

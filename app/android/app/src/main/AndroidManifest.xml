@@ -59,6 +59,8 @@
         <receiver android:name=".cook.TimerReceiver" android:exported="false" />
         <!-- "Read a reel as it plays": screen recording, text read on the phone. -->
         <service android:name=".read.WatchService" android:exported="false" android:foregroundServiceType="mediaProjection" />
+        <!-- Sleep sounds: keeps playing with the tablet locked (sleep/). -->
+        <service android:name=".sleep.SleepService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <!-- The text reader comes from Google Play services. -->
         <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="ocr" />
         <receiver android:name=".notify.BootReceiver" android:exported="false" android:directBootAware="true">
@@ -85,6 +87,11 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- Sleep sounds playing all night with the screen off, and asking
+         Android (once, with its own question) not to put the app to sleep. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Front camera for brushing; frames never leave the device -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />

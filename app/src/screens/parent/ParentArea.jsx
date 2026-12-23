@@ -5,6 +5,7 @@ import CharactersTab from './CharactersTab.jsx';
 import BackgroundsTab from './BackgroundsTab.jsx';
 import AvatarsTab from './AvatarsTab.jsx';
 import SongsTab from './SongsTab.jsx';
+import SleepSoundsTab from './SleepSoundsTab.jsx';
 import ChoresScreen from '../../chores/ChoresScreen.jsx';
 import ChoreAsks from '../../chores/ChoreAsks.jsx';
 import CreditsScreen from '../../credits/CreditsScreen.jsx';
@@ -44,11 +45,12 @@ const SCREENS = {
   characters: { emoji: '🤖', title: 'Characters', under: 'kids', note: 'What the kids build and dress up' },
   backgrounds: { emoji: '🖼️', title: 'Backgrounds', under: 'kids', note: 'Picture puzzles, in groups' },
   songs: { emoji: '🎵', title: 'Songs', under: 'kids', note: 'Music to brush to, by group' },
+  sleep: { emoji: '🌙', title: 'Sleep sounds', under: 'kids', note: 'Waves, rain and more to fall asleep to' },
   brushing: { emoji: '🪥', title: 'Brushing', under: 'kids', note: 'Rules, history and each kid’s setting' },
   exercises: { emoji: '🏃', title: 'Exercises', under: 'kids', note: 'Do an exercise with a kid' },
   test: { emoji: '🧪', title: 'Test', under: 'kids', note: 'Try brushing and building without saving' }
 };
-const UNDER_KIDS = ['avatars', 'characters', 'backgrounds', 'songs', 'brushing', 'exercises', 'test'];
+const UNDER_KIDS = ['avatars', 'characters', 'backgrounds', 'songs', 'sleep', 'brushing', 'exercises', 'test'];
 
 // Home for grown-up accounts, in the app and the web app alike. Over any
 // screen: the "check the chore off too?" question after a linked reminder.
@@ -148,6 +150,7 @@ function FamilyScreens({ account, onSettings, onAuthLost }) {
         {screen === 'backgrounds' && <BackgroundsTab onAuthLost={onAuthLost} />}
         {screen === 'avatars' && <AvatarsTab onAuthLost={onAuthLost} />}
         {screen === 'songs' && <SongsTab onAuthLost={onAuthLost} />}
+        {screen === 'sleep' && <SleepSoundsTab onAuthLost={onAuthLost} />}
         {screen === 'brushing' && <BrushingTab onAuthLost={onAuthLost} />}
         {screen === 'exercises' && <ExercisesTab onAuthLost={onAuthLost} show={setFullScreen} />}
         {screen === 'test' && <TestTab onAuthLost={onAuthLost} show={setFullScreen} />}

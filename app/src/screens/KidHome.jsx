@@ -6,8 +6,10 @@ import { MyDayCard } from '../kids/MyDay.jsx';
 import { money } from '../chores/money.js';
 import { streakLine, creditWord } from '../brush/credits.js';
 import ThemePicker from '../scenes/ThemePicker.jsx';
+import { usePlayer } from '../sleep/SleepScreen.jsx';
 
-export default function KidHome({ profile, onBrush, onCharacters, onExercises, onChores, onCredits, onAvatar, onWeek, onContacts, onSettings }) {
+export default function KidHome({ profile, onBrush, onCharacters, onExercises, onChores, onCredits, onAvatar, onWeek, onSleep, onContacts, onSettings }) {
+  const sleep = usePlayer();
   const [state, setState] = useState(null);
   const [themes, setThemes] = useState(false); // the theme picker is open
   const [error, setError] = useState('');
@@ -80,6 +82,14 @@ export default function KidHome({ profile, onBrush, onCharacters, onExercises, o
             <button className="big-action my-avatar" onClick={onAvatar}>
               <span className="big-emoji">🧍</span>
               <span className="big-label">My avatar</span>
+            </button>
+          )}
+
+          {onSleep && (
+            <button className="big-action sleep" onClick={onSleep}>
+              <span className="big-emoji">🌙</span>
+              <span className="big-label">Sleep sounds</span>
+              {sleep.playing && <span className="streak-chip">🔊 Playing</span>}
             </button>
           )}
 

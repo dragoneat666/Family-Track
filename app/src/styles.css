@@ -432,6 +432,7 @@ input.line-text { font: inherit; padding: 4px 8px; }
 .home-tile.kids { background: linear-gradient(135deg, #ff8a5c, #ff6b9a); }
 .home-tile.characters { background: linear-gradient(135deg, #b388ff, #7c5cff); }
 .home-tile.brushing { background: linear-gradient(135deg, #4dd0e1, #26a6c9); }
+.home-tile.sleep { background: linear-gradient(135deg, #3949ab, #7e57c2); }
 .home-tile.exercises { background: linear-gradient(135deg, #3ddc97, #20b26b); }
 .home-tile.test { background: linear-gradient(135deg, #ffcf5c, #f5a524); }
 .home-tile.reminders { background: linear-gradient(135deg, #5c7cff, #8b5cf6); }
@@ -782,6 +783,18 @@ input.line-text { font: inherit; padding: 4px 8px; }
 .myday-empty { color: var(--muted); font-weight: 700; padding: 10px 4px; font-size: 1.1rem; }
 .myday-next { margin: 0; color: var(--muted); font-weight: 700; }
 .myday-more { align-self: flex-end; font-weight: 800; color: var(--brand); }
+/* The weather on My Day and My Week (weather/weather.js). */
+.myday-weather { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; border-radius: 18px;
+  background: linear-gradient(135deg, color-mix(in srgb, #4aa8ff 22%, var(--card)), color-mix(in srgb, #ffd24a 16%, var(--card))); }
+.myday-weather-row { display: flex; align-items: center; gap: 12px; }
+.myday-weather-icon { font-size: 2.6rem; line-height: 1; }
+.myday-weather-now { font-size: 2.2rem; font-weight: 900; }
+.myday-weather-day { display: flex; flex-direction: column; font-size: 1.1rem; }
+.myday-weather-day small { color: var(--muted); font-weight: 700; font-size: 0.95rem; }
+.myday-weather-tip { margin: 0; font-weight: 800; font-size: 1.05rem; }
+.myweek-weather { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border-radius: 12px; background: color-mix(in srgb, #4aa8ff 14%, var(--card)); }
+.myweek-weather-sum { font-weight: 800; }
+.myweek-weather small { font-weight: 700; color: var(--muted); }
 .myweek-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
 .myweek-day { background: var(--card); border-radius: 24px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .myweek-day h2 { margin: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 1.4rem; }
@@ -1200,3 +1213,30 @@ input.line-text { font: inherit; padding: 4px 8px; }
 .finish-pick > button.on { box-shadow: 0 0 0 2px #3b82f6; }
 .link-button { background: none; border: none; padding: 0; color: inherit; font: inherit; cursor: pointer; }
 .warning { color: #b45309; font-weight: 600; margin: 0; }
+
+/* ---------- sleep sounds (sleep/) ---------- */
+
+.big-action.sleep { background: linear-gradient(135deg, #3949ab, #7e57c2); }
+.sleep-page { gap: 14px; }
+.sleep-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.sleep-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 10px;
+  border-radius: 22px; border: 3px solid transparent; background: var(--card); color: inherit; font: inherit; font-weight: 800; font-size: 1.05rem; cursor: pointer; }
+.sleep-tile.on { border-color: #7e57c2; background: color-mix(in srgb, #7e57c2 22%, var(--card)); }
+.sleep-emoji { font-size: 2.6rem; line-height: 1; }
+.sleep-check { position: absolute; top: 8px; right: 12px; font-size: 1.2rem; color: #7e57c2; }
+.sleep-note { margin: 0; font-weight: 700; color: var(--bad); }
+.sleep-volumes { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border-radius: 20px; background: var(--card); }
+.sleep-volume { display: flex; flex-direction: row; align-items: center; gap: 12px; font-weight: 800; font-size: 1.05rem; }
+.sleep-volume-name { flex: 0 0 11em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sleep-volume input { flex: 1; min-width: 0; accent-color: #7e57c2; height: 28px; padding: 0; border: 0; background: none; }
+.sleep-timers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sleep-label { font-weight: 800; margin-right: 4px; }
+.sleep-go { display: flex; flex-wrap: wrap; gap: 12px; }
+.sleep-big { font-size: 1.3rem; padding: 14px 28px; border-radius: 18px; }
+.sleep-big.stop { background: var(--bad); color: #fff; }
+.sleep-status { margin: 0; font-weight: 800; color: var(--muted); }
+.sleep-battery { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.sleep-battery span { flex: 1 1 260px; }
+.sleep-dark { position: fixed; inset: 0; z-index: 50; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; cursor: pointer; }
+.sleep-dark-moon { font-size: 3rem; opacity: 0.25; }
+.sleep-dark-note { color: #555; font-weight: 700; }

@@ -11,9 +11,10 @@ import ContactsScreen from '../contacts/ContactsScreen.jsx';
 import KidChores from '../chores/KidChores.jsx';
 import KidCredits from '../credits/KidCredits.jsx';
 import KidAvatar from '../avatar/KidAvatar.jsx';
+import SleepScreen from '../sleep/SleepScreen.jsx';
 
 // A kid's screens: home (with My Day), brushing, building, exercises, the
-// Characters screen, My Week and Contacts (to look numbers up). Used for real kids and for the test kid in the parent area (top =
+// Characters screen, My Week, sleep sounds and Contacts (to look numbers up). Used for real kids and for the test kid in the parent area (top =
 // anything to show above the home screen).
 export default function KidArea({ profile, onSettings, top }) {
   const [screen, setScreen] = useState({ name: 'home' });
@@ -52,6 +53,8 @@ export default function KidArea({ profile, onSettings, top }) {
       return <KidCredits profile={profile} onExit={home} onBrush={() => go('brush')} />;
     case 'avatar':
       return <KidAvatar profile={profile} onExit={home} />;
+    case 'sleep':
+      return <SleepScreen profile={profile} onExit={home} />;
     case 'contacts':
       return (
         <div className="kid-page" style={{ '--c': profile.color }}>
@@ -86,6 +89,7 @@ export default function KidArea({ profile, onSettings, top }) {
             onCredits={() => go('credits')}
             onAvatar={() => go('avatar')}
             onWeek={() => go('week')}
+            onSleep={() => go('sleep')}
             onContacts={() => go('contacts')}
             onSettings={onSettings}
           />

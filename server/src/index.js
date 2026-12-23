@@ -31,6 +31,8 @@ import {
 import { avatarsRouter, hasAvatars, AVATAR_PALETTES } from './avatars.js';
 import { startBackups } from './backup.js';
 import { logEvent, requestLog } from './log.js';
+import { getWeather, findPlaces, cleanPlace } from './weather.js';
+import { sleepRouter, addBuiltins, makeBuiltins } from './sleep.js';
 
 const VERSION = process.env.APP_VERSION || 'dev';
 const app = express();
@@ -173,11 +175,15 @@ app.put('/api/me/pin', requireAdult, (req, res) => {
 
 app.get('/api/settings', (req, res) => res.json(getSettings()));
 
+// The weather at home (a grown-up picks the place in Settings).
+app.get('/api/weather', async (req, res) => res.json(await getWeather()));
+
 // ---------- lists, reminders, calendar, contacts, recipes, meals & notifications ----------
 
 app.use('/api/lists', requireAdult, listsRouter);
 app.use('/api/reminders', remindersRouter);
 app.use('/api/calendar', calendarRouter);
+app.use('/api/sleep-sounds', sleepRouter);
 app.use('/api/contacts', contactsRouter);
 app.use('/api/recipes', recipesRouter);
 app.use('/api/meals', mealsRouter);
@@ -809,12 +815,21 @@ parent.put('/settings', (req, res) => {
     }
     patch.avatarFinishNames = names;
   }
+  if (b.weatherPlace !== undefined) {
+    const place = cleanPlace(b.weatherPlace);
+    if (place !== undefined) patch.weatherPlace = place;
+  }
+  if (b.weatherUnits === 'F' || b.weatherUnits === 'C') patch.weatherUnits = b.weatherUnits;
   const was = getSettings();
-  const show = (v) => (typeof v === 'object' ? JSON.stringify(v) : v);
-  const changed = Object.keys(patch).filter((k) => show(patch[k]) !== show(was[k])).map((k) => `${k}:${show(was[k])}->${show(patch[k])}`);
+  // (Where home is stays out of the log.)
+  const show = (v, k) => (k === 'weatherPlace' ? (v ? 'set' : 'none') : typeof v === 'object' ? JSON.stringify(v) : v);
+  const changed = Object.keys(patch).filter((k) => JSON.stringify(patch[k]) !== JSON.stringify(was[k])).map((k) => `${k}:${show(was[k], k)}->${show(patch[k], k)}`);
   if (changed.length) logEvent('settings changed', { changed: changed.join(',') }, req);
   res.json(setSettings(patch));
 });
+// Places for the weather, by name or ZIP code (Settings -> Weather).
+parent.get('/weather/places', async (req, res) => res.json({ places: await findPlaces(req.query.q) }));
+
 const clampInt = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(v) || lo)));
 
 // Accounts (stored as "profiles")
@@ -1682,3 +1697,6 @@ fs.mkdirSync(TMP_DIR, { recursive: true });
 
 app.listen(PORT, () => logEvent('server started', { version: VERSION, port: PORT }));
 startBackups();
+// Sleep sounds: a row for each built-in, and their files made in the background.
+addBuiltins();
+makeBuiltins();

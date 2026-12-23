@@ -483,6 +483,27 @@ before one plays again, and never the same song twice in a row (unless it's
 the only one). The files are kept with the 3D files (not in the nightly
 database backup), and each tablet keeps a copy after the first play.
 
+### Sleep sounds
+
+Kids get **🌙 Sleep sounds** on their home screen: pick up to three sounds
+to play together, each with its own volume, and when it turns off (15 or 30
+minutes, 1 or 2 hours, with a slow fade over the last minute) or **All
+night**. **Dim the screen** turns the screen black. On the tablets it plays
+from a media service with a "Stop" notification, the kind Android keeps
+running with the screen locked, and each sound is downloaded once and kept,
+so it works offline after the first time. If Android may still put the app
+to sleep to save battery, the screen offers its one-tap "let it run in the
+background" question. In a browser it plays while the page is open.
+
+The built-in sounds are made by the server (`server/src/sleepSynth.js`, no
+recordings to license): ocean waves, rain, a thunderstorm, wind, a fan,
+and white, pink and brown noise. Kids Setup → **🌙 Sleep sounds** can rename
+or hide any of them and **＋ Add a sound** from any audio or video file:
+on that device, quiet bits at the ends are cut off, it's made into a smooth
+loop (the end fades into the start), as loud as the others, at most 6
+minutes, then sent as a WAV. Sound files are kept with the songs (not in the
+nightly database backup).
+
 ### Each character's page
 
 Characters shows every character as a tile; tapping one opens its page:
@@ -696,6 +717,20 @@ Tap it for **My Week**: the next seven days, today first (outlined), with
 "Nothing planned" on empty days and weekends tinted. Both refresh every few
 minutes and keep the last answer on the tablet, so they still show with no
 server in reach.
+
+### The weather
+
+Once a grown-up picks the place (Settings → **🌤️ Weather**, by town or ZIP
+code), My Day shows the weather now with today's high and low and a line
+on what to wear or bring ("🧥 Cold today: wear a warm coat", "☔ Rain after
+2 PM: bring a raincoat"); from 5 PM on, that line is about tomorrow. Each
+day in My Week has its weather, chance of rain and the same kind of line.
+°F or °C is set there too. The forecast comes from
+[Open-Meteo](https://open-meteo.com) (free, no account): the server asks at
+most every half hour and keeps the last answer (also on disk), and phones
+and tablets get it from the server. Only the town's name and a rounded spot
+(about a kilometre) are kept, in the database; the server log only says the
+place was set.
 
 **Cancel** on a new or changed event, birthday, reminder, contact or recipe
 asks before throwing away what was typed. Tapping outside a panel closes it

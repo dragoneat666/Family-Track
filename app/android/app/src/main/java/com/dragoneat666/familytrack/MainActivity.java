@@ -7,6 +7,7 @@ import com.dragoneat666.familytrack.cook.CookPlugin;
 import com.dragoneat666.familytrack.notify.NotifyPlugin;
 import com.dragoneat666.familytrack.read.ReadPlugin;
 import com.dragoneat666.familytrack.share.SharePlugin;
+import com.dragoneat666.familytrack.sleep.SleepPlugin;
 import com.dragoneat666.familytrack.wallpaper.WallpaperPlugin;
 import com.getcapacitor.BridgeActivity;
 
@@ -25,6 +26,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ReadPlugin.class);
         // A finished picture puzzle as the phone's background (see wallpaper/).
         registerPlugin(WallpaperPlugin.class);
+        // Sleep sounds that keep playing with the tablet locked (see sleep/).
+        registerPlugin(SleepPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
