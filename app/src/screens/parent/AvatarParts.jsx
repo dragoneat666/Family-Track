@@ -55,10 +55,12 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
   const [busy, setBusy] = useState(null); // what it's doing, e.g. 'Taking pictures… 3 of 30'
   const sceneRef = useRef(null);
   const [ruledOut, setRuledOut] = useState([]); // moves the pieces worn now rule out
+  const [actions, setActions] = useState(builtInActions()); // what it can do with what it wears: [key, label]
   const lookCheck = useRef(0);
   function lookOn(scene) {
     const n = ++lookCheck.current;
-    scene.ruledOut().then((list) => { if (n === lookCheck.current) setRuledOut(list); }).catch(() => {});
+    const now = scene.actions();
+    scene.ruledOut().then((list) => { if (n === lookCheck.current) { setActions(now); setRuledOut(list); } }).catch(() => {});
   }
   const stopRef = useRef(false);
   const topRef = useRef(null);
@@ -165,22 +167,24 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
     const label = (o) => set.options.find((f) => f.id === o.id)?.label || o.label;
     const swatch = (o) => set.options.find((f) => f.id === o.id)?.swatch;
     const price = (o) => (s.default === o.id ? '⭐ free' : o.price ? num(o.price) : 'free');
+    // One price for the set (the flame sword): one field, saved on every look.
+    const priced = set.samePrice ? looks.slice(0, 1) : looks;
     return (
       <div key={key} className={`parts-piece${on ? ' active' : ''}`}>
         <button className="parts-thumb" title="Put it on" onClick={() => wear(s, shown)}>{thumb(shown)}</button>
         {pricing?.key === key ? (
           <form className="stack grow" onSubmit={async (e) => {
             e.preventDefault();
-            for (const o of looks) {
+            for (const o of priced) {
               const p = Number(pricing.prices[o.id]) || 0;
               if (s.default !== o.id && p !== (o.price || 0) && !(await edit({ slot: s.id, option: o.id, price: p }))) return;
             }
             setPricing(null);
           }}>
-            {looks.filter((o) => s.default !== o.id).map((o) => (
+            {priced.filter((o) => s.default !== o.id).map((o) => (
               <label key={o.id} className="row small finish-price">
-                <span className="finish-dots"><span style={{ background: swatch(o) }} /></span>
-                <span className="grow">{label(o)}</span>
+                {!set.samePrice && <span className="finish-dots"><span style={{ background: swatch(o) }} /></span>}
+                <span className="grow">{set.samePrice ? `${set.label} (${looks.map(label).join(' and ')})` : label(o)}</span>
                 <input type="number" min="0" max="100000" step="10" placeholder="0" value={pricing.prices[o.id]} style={{ width: '7em' }}
                   onChange={(e) => setPricing({ ...pricing, prices: { ...pricing.prices, [o.id]: e.target.value } })} />
               </label>
@@ -195,16 +199,25 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
           <>
             <span className="grow">
               <b>{set.label}</b>
-              <span className="finish-dots finish-pick">
-                {looks.map((o) => (
-                  <button key={o.id} className={o.id === look.slots[s.id] ? 'on' : ''} style={{ background: swatch(o) }}
-                    title={`${label(o)}: put it on`} aria-label={label(o)} onClick={() => wear(s, o)} />
-                ))}
-              </span>
+              {set.row ? (
+                <span className="row wrap finish-words"> <span className="muted small">{set.row}:</span>
+                  {looks.map((o) => (
+                    <button key={o.id} className={`btn small${o.id === look.slots[s.id] ? ' primary' : ''}`} onClick={() => wear(s, o)}>{label(o)}</button>
+                  ))}
+                </span>
+              ) : (
+                <span className="finish-dots finish-pick">
+                  {looks.map((o) => (
+                    <button key={o.id} className={o.id === look.slots[s.id] ? 'on' : ''} style={{ background: swatch(o) }}
+                      title={`${label(o)}: put it on`} aria-label={label(o)} onClick={() => wear(s, o)} />
+                  ))}
+                </span>
+              )}
               {shown.hides?.length > 0 && (
                 <span className="muted small"> · takes off the {shown.hides.map((h) => parts.slots.find((x) => x.id === h)?.label || h).join(' and ')}</span>
               )}
-              <br /><span className="small">🪙 {looks.map((o) => `${label(o)} ${price(o)}`).join(' · ')}</span>
+              {looks.map((o) => <PieceNotes key={o.id} parts={parts} o={o} name={label(o)} />)}
+              <br /><span className="small">🪙 {set.samePrice ? `${price(looks[0])}, both together` : looks.map((o) => `${label(o)} ${price(o)}`).join(' · ')}</span>
               <br /><span className="muted small">Rename it and its looks on the Avatars page (🎨 Avatar colors).</span>
             </span>
             <span className="row wrap parts-buttons">
@@ -260,6 +273,7 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
               {o.hides?.length > 0 && (
                 <span className="muted small"> · takes off the {o.hides.map((h) => parts.slots.find((x) => x.id === h)?.label || h).join(' and ')}</span>
               )}
+              <PieceNotes parts={parts} o={o} />
               <br /><span className="small">{starting ? '⭐ Starting choice · free' : o.price ? `🪙 ${num(o.price)} credits` : 'Free'}</span>
               {colorChoice(s, o)}
             </span>
@@ -310,12 +324,12 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
           <AvatarStage avatar={avatar} moves={NO_MOVES} look={look} auto={false} focus={focus} allowHidden sceneRef={sceneRef}
             onLook={lookOn} className="avatar-preview parts-stage" />
           <div className="avatar-moves">
-            {builtInActions().filter(([key]) => !ruledOut.includes(key)).map(([key, label]) => (
+            {actions.filter(([key]) => !ruledOut.includes(key)).map(([key, label]) => (
               <button key={key} className="btn small" onClick={() => sceneRef.current?.play(key)}>{label}</button>
             ))}
           </div>
           {ruledOut.length > 0 && (
-            <p className="muted small">Not with what it’s wearing (an arm would go through it): {builtInActions()
+            <p className="muted small">Not with what it’s wearing (an arm would go through it): {actions
               .filter(([key]) => ruledOut.includes(key)).map(([, label]) => label).join(', ')}.</p>
           )}
           <p className="muted small">Tap a piece to put it on; try the moves to check nothing pokes through.
@@ -401,4 +415,26 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
       </div>
     </div>
   );
+}
+
+// What a piece does besides showing: the slots it swaps (the Minecraft chest
+// shows the sword in the hand) and the moves it changes. name: what to call
+// it (a finish set's look).
+function PieceNotes({ parts, o, name }) {
+  const notes = [];
+  for (const [slot, map] of Object.entries(o.swaps || {})) {
+    const s = parts.slots.find((x) => x.id === slot);
+    const opt = (id) => s?.options.find((x) => x.id === id)?.label || id;
+    for (const [a, b] of Object.entries(map)) notes.push(`shows ${s?.label || slot} “${opt(b)}” in place of “${opt(a)}”`);
+  }
+  const built = Object.fromEntries(builtInActions());
+  const moves = Object.entries(o.moves || {});
+  const off = moves.filter(([, v]) => v === false).map(([k]) => built[k] || k);
+  const own = moves.filter(([k, v]) => typeof v === 'string' && built[k]).map(([k]) => built[k]);
+  const extra = moves.filter(([k, v]) => v && typeof v === 'object').map(([, v]) => v.label);
+  if (off.length) notes.push(`no ${off.join(', ')}`);
+  if (own.length) notes.push(`its own ${own.join(', ')}`);
+  if (extra.length) notes.push(`adds ${extra.join(', ')}`);
+  if (!notes.length) return null;
+  return <><br /><span className="muted small">{name ? `${name}: ` : ''}{notes.join(' · ')}</span></>;
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import AvatarStage, { partUrl } from './AvatarStage.jsx';
-import { finishSet, fullLook, hiddenSlots, pick, tabPiece } from './look.js';
+import { finishSet, fullLook, hiddenSlots, pick, shownSlots, tabPiece } from './look.js';
 import { num } from '../credits/data.js';
 
 // "Make it mine": a kid trying on colors, hairstyles, eye and eyebrow
@@ -14,7 +14,11 @@ import { num } from '../credits/data.js';
 // its own option with its own price. A piece that hides a slot (the chest
 // hides the top) comes off when the kid picks something in that slot. A
 // piece other pieces cover all of (a shirt under the robot chest and robot
-// arms) stays picked, with a note that it shows when they come off.
+// arms) stays picked, with a note that it shows when they come off. A finish
+// set with a row (the flame sword: "Where") has word buttons, not color
+// dots, and with samePrice it's one piece with one price. A choice a worn
+// piece swaps (the sword at the hip under the Minecraft chest, which shows
+// it in the hand) can't be picked then, and comes back when it's off.
 const NO_MOVES = [];
 
 export default function AvatarCreator({ avatar, look, backdrop, owned, credits, onBuy, onSave, onClose }) {
@@ -31,12 +35,14 @@ export default function AvatarCreator({ avatar, look, backdrop, owned, credits, 
   // What the avatar wearing the draft can't show (AvatarLook.covered()).
   const [covered, setCovered] = useState({});
   const mine = (s, o) => !o.price || !owned || (owned[s.id] || []).includes(o.id);
+  // What kids call a piece: a samePrice set's name (the Flame sword), else its own.
+  const nameOf = (o) => { const f = o.finish && finishSet(parts, o.finish); return f?.samePrice ? f.label : o.label; };
   // The pieces it's wearing that the kid hasn't bought yet.
   const locked = parts.slots.map((s) => ({ s, o: s.options.find((o) => o.id === draft.slots[s.id]) })).filter(({ s, o }) => o && !mine(s, o));
   const lockedHere = section?.slot && locked.find((l) => l.s.id === section.slot.id);
 
   async function buy({ s, o }) {
-    if (!window.confirm(`Buy the ${o.label} for ${num(o.price)} credits?`)) return;
+    if (!window.confirm(`Buy the ${nameOf(o)} for ${num(o.price)} credits?`)) return;
     setBuying(true);
     setError('');
     try {
@@ -80,10 +86,20 @@ export default function AvatarCreator({ avatar, look, backdrop, owned, credits, 
   // The finish row of the piece worn on this tab (none: it has no finishes).
   const wornHere = s && !underHere && s.options.find((o) => o.id === draft.slots[s.id]);
   const finishes = wornHere?.finish && finishSet(parts, wornHere.finish);
+  // Choices here a piece shown now swaps for another (the sword at the hip,
+  // under a Minecraft chest): { <option>: what's swapping it, by name }.
+  const { shown: showing, swapped } = shownSlots(parts, draft.slots);
+  const blocked = {};
+  for (const x of s ? parts.slots : []) {
+    const o = showing[x.id] != null && x.options.find((y) => y.id === showing[x.id]);
+    const set = o?.finish && finishSet(parts, o.finish);
+    for (const k of Object.keys(o?.swaps?.[s.id] || {})) blocked[k] ??= set ? `${set.label} ${x.label.toLowerCase()}` : o.label;
+  }
+  const swappedHere = s && swapped[s.id];
 
   async function save() {
     if (locked.length) {
-      setError(`Buy the 🔒 ${locked.map((l) => l.o.label).join(' and the ')} first, or pick ${locked.length === 1 ? 'another one' : 'other ones'}.`);
+      setError(`Buy the 🔒 ${locked.map((l) => nameOf(l.o)).join(' and the ')} first, or pick ${locked.length === 1 ? 'another one' : 'other ones'}.`);
       return;
     }
     setSaving(true);
@@ -134,7 +150,25 @@ export default function AvatarCreator({ avatar, look, backdrop, owned, credits, 
         )}
         {underHere && <p className="small muted creator-under">🙈 Hidden under the {underHere.option.label}: picking one here takes it off.</p>}
         {coveredHere && <p className="small muted creator-under">🙈 Under the {coveredHere.map((c) => c.option.label).join(' and the ')}: what you pick here shows when {coveredHere.length === 1 ? 'it comes' : 'they come'} off.</p>}
-        {finishes && (
+        {swappedHere && (
+          <p className="small muted creator-under">🔁 With the {blocked[swappedHere.from] || swappedHere.by.option.label} on, this shows as “{finishes?.options.find((f) => f.id === swappedHere.to)?.label || s.options.find((o) => o.id === swappedHere.to)?.label}”. Your pick comes back when it comes off.</p>
+        )}
+        {finishes?.row && (
+          <div className="creator-swatches creator-words" aria-label={finishes.label}>
+            <span className="small muted">{finishes.row}</span>
+            {s.options.filter((o) => !o.hidden && o.finish === finishes.id).map((o) => {
+              const f = finishes.options.find((x) => x.id === o.id);
+              const no = blocked[o.id];
+              return (
+                <button key={o.id} className={`btn small${draft.slots[s.id] === o.id ? ' primary' : ''}`} disabled={!!no}
+                  title={no ? `Not with the ${no}` : undefined} onClick={() => setSlot(s.id, o.id)}>
+                  {mine(s, o) ? '' : '🔒 '}{f?.label || o.label}{no ? <span className="small"> · not with the {no}</span> : null}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {finishes && !finishes.row && (
           <div className="creator-swatches" aria-label={finishes.label}>
             <span className="small muted">{finishes.label}</span>
             {s.options.filter((o) => !o.hidden && o.finish === finishes.id).map((o) => {
@@ -150,7 +184,7 @@ export default function AvatarCreator({ avatar, look, backdrop, owned, credits, 
         )}
         {lockedHere && (
           <div className="creator-buy">
-            <span className="grow">🔒 The <b>{lockedHere.o.label}</b> is {num(lockedHere.o.price)} credits. You have {num(credits)}.</span>
+            <span className="grow">🔒 The <b>{nameOf(lockedHere.o)}</b> is {num(lockedHere.o.price)} credits. You have {num(credits)}.</span>
             {credits >= lockedHere.o.price
               ? <button className="btn primary" onClick={() => buy(lockedHere)} disabled={buying}>{buying ? 'Buying…' : '🪙 Buy it'}</button>
               : <span className="small">Brush your teeth and do your daily list to earn more!</span>}

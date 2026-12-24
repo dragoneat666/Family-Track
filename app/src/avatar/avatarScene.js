@@ -18,6 +18,13 @@ import { AvatarLook } from './look.js';
 // Each frame the pose is worked out in code (built-in moves, or a move
 // file sampled at a time) and blended: standing about underneath, an action
 // faded in and out on top.
+//
+// The pieces it wears can change the actions (a show option's moves, from
+// its parts set): leave a built-in one out (no clap with a sword in the
+// hand), play a file from the parts set in its place (same button, label
+// and face), or add one of their own (Ward off). A move file can also move
+// the avatar's expressions (the sword drawn and lit): they play with it and
+// go back to 0 when it ends or is cut short.
 
 const FADE_IN = 0.3;
 const FADE_OUT = 0.45;
@@ -29,6 +36,9 @@ const I = new THREE.Quaternion();
 const baseName = (name) => (name || '').replace(/( \((Outline|Instance)\))+$/, '');
 // Each shoulder with its elbow and wrist bones (armLimit).
 const ARM_SIDES = [['leftShoulder', ['leftLowerArm', 'leftHand']], ['rightShoulder', ['rightLowerArm', 'rightHand']]];
+// Expressions the scene itself sets each frame (a move file's are set on top).
+const OWN_FACES = new Set(['happy', 'blink']);
+const PRESET_FACES = new Set(['happy', 'angry', 'sad', 'relaxed', 'surprised', 'aa', 'ih', 'ou', 'ee', 'oh', 'blink', 'blinkLeft', 'blinkRight', 'neutral']);
 
 export class AvatarScene {
   // options: auto (random actions now and then, default true), onAction(label)
@@ -97,6 +107,9 @@ export class AvatarScene {
     this.loader.register((parser) => new VRMAnimationLoaderPlugin(parser));
 
     this.moves = []; // { id, name, kind, url, source (once loaded) }
+    this.partMoves = new Map(); // url|label -> a move from the parts set (a piece's moves)
+    this.faceSet = new Set(); // expressions a move file set last frame
+    this.lookWidth = 0; // room at the sides what it wears needs (narrow screens)
     this.idleMove = null;
     this.fitted = new WeakMap(); // move -> { key, ok } (fits)
     this.action = null; // { label, duration, start, face, pose(t, p) }
@@ -156,6 +169,44 @@ export class AvatarScene {
     if (!this.appearance) this.appearance = new AvatarLook(this.vrm, parts, fileUrl, headers);
     else if (JSON.stringify(this.appearance.parts) !== JSON.stringify(parts)) this.appearance.setParts(parts, fileUrl);
     await this.appearance.apply(look, options);
+    // An action that what it wears now plays differently (or not) stops.
+    const a = this.action;
+    if (a?.what != null) {
+      const r = this.resolve(a.what);
+      if (!r || (r.src || r.move.source) !== a.src) this.action = null;
+    }
+    this.measureWidth();
+    this.resize();
+  }
+
+  // On a narrow screen (fitWidth under 1): how much room at the sides what
+  // it wears needs, standing about (a sword held out to the side), in its
+  // heights. Every shown vertex is looked at, as posed.
+  measureWidth() {
+    this.lookWidth = 0;
+    const vrm = this.vrm;
+    if (!vrm || this.fitWidth >= 1) return;
+    this.putOn(this.basePose(0, null));
+    vrm.humanoid.update();
+    const turn = this.holder.rotation.y;
+    this.holder.rotation.y = 0;
+    this.scene.updateMatrixWorld(true);
+    const toHolder = this.holder.matrixWorld.clone().invert();
+    const v = new THREE.Vector3();
+    let most = 0;
+    vrm.scene.traverse((o) => {
+      if (!o.isMesh || !o.geometry?.attributes?.position) return;
+      for (let x = o; x; x = x.parent) if (!x.visible) return;
+      const m = new THREE.Matrix4().multiplyMatrices(toHolder, o.matrixWorld);
+      const n = o.geometry.attributes.position.count;
+      for (let i = 0; i < n; i++) {
+        o.getVertexPosition(i, v).applyMatrix4(m);
+        if (Math.abs(v.x) > most) most = Math.abs(v.x);
+      }
+    });
+    this.holder.rotation.y = turn;
+    // A little more than standing needs: moves swing it further out.
+    this.lookWidth = (most * 2 * 1.15) / this.height;
   }
 
   // A picture of part of the avatar as it stands now (a parts set's preview
@@ -256,7 +307,7 @@ export class AvatarScene {
   async loadMove(move) {
     if (move.source !== undefined) return move.source;
     if (!this.vrm) return null;
-    this.loader.setRequestHeader(this.moveHeaders || {});
+    this.loader.setRequestHeader(move.headers || this.moveHeaders || {});
     const gltf = await this.loader.loadAsync(move.url);
     let clip = null;
     const anim = gltf.userData.vrmAnimations?.[0];
@@ -269,10 +320,19 @@ export class AvatarScene {
   // A move file as something that can be asked for its pose at a time.
   clipSource(clip, move) {
     const parts = [];
+    const faces = [];
+    const byNode = new Map((this.vrm.expressionManager?.expressions || []).map((e) => [e.name, e.expressionName]));
+    const last = (interp) => interp.parameterPositions[interp.parameterPositions.length - 1];
     for (const track of clip.tracks) {
       const dot = track.name.lastIndexOf('.');
-      const bone = this.nodeBone.get(track.name.slice(0, dot));
       const prop = track.name.slice(dot + 1);
+      // An expression's track (VRMExpression_<name>.weight).
+      const face = prop === 'weight' && byNode.get(track.name.slice(0, dot));
+      if (face) {
+        faces.push({ name: face, preset: PRESET_FACES.has(face), interp: track.createInterpolant() });
+        continue;
+      }
+      const bone = this.nodeBone.get(track.name.slice(0, dot));
       if (!bone || !(prop === 'quaternion' || (prop === 'position' && bone === 'hips'))) continue;
       parts.push({ bone, prop, interp: track.createInterpolant() });
     }
@@ -283,7 +343,11 @@ export class AvatarScene {
       label: move.name,
       duration: Math.max(0.2, clip.duration),
       model: true, // already in the avatar's own bone space
-      face: move.kind === 'dance' ? 'happy' : null,
+      face: move.face !== undefined ? move.face : move.kind === 'dance' ? 'happy' : null,
+      // Its expressions at t: [{ name, value, preset }] (a preset face, like
+      // angry, fades in and out with the move; the avatar's own, like the
+      // sword's, play as they are).
+      faces: faces.length ? (t) => faces.map(({ name, preset, interp }) => ({ name, preset, value: interp.evaluate(Math.min(t, last(interp)))[0] })) : null,
       pose(t, p) {
         for (const { bone, prop, interp } of parts) {
           const v = interp.evaluate(Math.min(t, interp.parameterPositions[interp.parameterPositions.length - 1]));
@@ -303,50 +367,86 @@ export class AvatarScene {
   // rules it out (fits).
   async play(what) {
     if (!this.vrm) return false;
-    let src = ACTIONS[what];
+    const r = this.resolve(what);
+    if (!r) return false;
+    let src = r.src;
     if (!src) {
-      const move = this.moves.find((m) => m.id === what);
-      if (!move) return false;
       try {
-        src = await this.loadMove(move);
+        src = await this.loadMove(r.move);
       } catch {
         src = null;
       }
       if (!src || this.destroyed) return false;
     }
     if (!this.fits(src)) return false;
-    this.action = { ...src, start: this.t };
+    this.action = { ...src, start: this.t, what, src };
     this.nextAction = this.t + src.duration + between(...this.actionGap);
     this.onAction?.(src.label);
     return true;
   }
 
-  // Whether a built-in action or move can play with what the avatar wears
-  // now (undefined: an added move not loaded yet, so not known).
-  canPlay(what) {
-    if (ACTIONS[what]) return this.fits(ACTIONS[what]);
+  // What a built-in action's key, a piece's own action or an added move's
+  // id plays with what the avatar wears now: { src } (built in) or { move }
+  // (a file), or null if it doesn't play.
+  resolve(what) {
+    const rules = this.appearance?.moves || {};
+    const r = typeof what === 'string' ? rules[what] : undefined;
+    const a = ACTIONS[what];
+    if (a) {
+      if (r === false) return null;
+      return typeof r === 'string' ? { move: this.partMove(r, a.label, a.face || null) } : { src: a };
+    }
+    if (r && typeof r === 'object') return { move: this.partMove(r.file, r.label, null) };
     const move = this.moves.find((m) => m.id === what);
-    if (!move || move.source === null) return false;
-    return move.source === undefined ? undefined : this.fits(move.source);
+    return move ? { move } : null;
   }
 
-  // The built-in actions (keys) and added moves (ids) that what the avatar
-  // wears now rules out. Added moves are loaded to try them, only while
-  // something limits the moves.
+  // A move file in the parts set (a piece's moves), shown as label.
+  partMove(file, label, face) {
+    const look = this.appearance;
+    const url = look.fileUrl(file);
+    const key = `${url}|${label}`;
+    if (!this.partMoves.has(key)) this.partMoves.set(key, { id: key, name: label, kind: 'action', face, url, headers: look.headers });
+    return this.partMoves.get(key);
+  }
+
+  // The actions it has with what it wears now, as buttons: [key, label]:
+  // the built-in ones a piece doesn't leave out, then the pieces' own.
+  actions() {
+    const rules = this.appearance?.moves || {};
+    const out = Object.entries(ACTIONS).filter(([k]) => rules[k] !== false).map(([k, a]) => [k, a.label]);
+    for (const [k, v] of Object.entries(rules)) if (!ACTIONS[k] && v && typeof v === 'object') out.push([k, v.label]);
+    return out;
+  }
+
+  // Whether an action or move can play with what the avatar wears now
+  // (undefined: a file not loaded yet, so not known).
+  canPlay(what) {
+    const r = this.resolve(what);
+    if (!r) return false;
+    if (r.src) return this.fits(r.src);
+    if (r.move.source === null) return false;
+    return r.move.source === undefined ? undefined : this.fits(r.move.source);
+  }
+
+  // The actions (keys) and added moves (ids) that what the avatar wears now
+  // rules out. Files are loaded to try them, only while something limits
+  // the moves.
   async ruledOut() {
     if (!this.appearance?.armLimits?.length) return [];
-    const out = Object.keys(ACTIONS).filter((k) => !this.fits(ACTIONS[k]));
-    for (const m of this.moves.filter((x) => x.kind !== 'idle')) {
-      const src = await this.loadMove(m).catch(() => null);
-      if (src && !this.fits(src)) out.push(m.id);
+    const out = [];
+    for (const what of [...this.actions().map(([k]) => k), ...this.moves.filter((x) => x.kind !== 'idle').map((m) => m.id)]) {
+      const r = this.resolve(what);
+      const src = r?.src || (r && await this.loadMove(r.move).catch(() => null));
+      if (src && !this.fits(src)) out.push(what);
     }
     return out;
   }
 
-  // Something at random: the built-in actions, and the added action and
+  // Something at random: the actions it has now, and the added action and
   // dance moves, leaving out the ones ruled out now.
   playRandom() {
-    const options = [...Object.keys(ACTIONS), ...this.moves.filter((m) => m.kind !== 'idle').map((m) => m.id)]
+    const options = [...this.actions().map(([k]) => k), ...this.moves.filter((m) => m.kind !== 'idle').map((m) => m.id)]
       .filter((o) => this.canPlay(o) !== false);
     const last = this.lastRandom;
     const pick = options.length > 1 ? options.filter((o) => o !== last) : options;
@@ -388,7 +488,7 @@ export class AvatarScene {
       // Room above and around it for jumping and stretching.
       const tanHalf = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
       const visH = this.height * 1.32;
-      const dist = Math.max(visH / (2 * tanHalf), (this.height * this.fitWidth) / (2 * tanHalf * this.camera.aspect));
+      const dist = Math.max(visH / (2 * tanHalf), (this.height * Math.max(this.fitWidth, Math.min(1, this.lookWidth))) / (2 * tanHalf * this.camera.aspect));
       this.camera.position.set(0, this.height * 0.58, dist);
       this.camera.lookAt(0, this.height * 0.56, 0);
       this.camera.near = dist / 50;
@@ -547,6 +647,18 @@ export class AvatarScene {
       // would push the eyelids too far.
       const blink = b >= 0 && b < 0.16 ? Math.sin((b / 0.16) * Math.PI) : 0;
       em.setValue('blink', blink * (1 - this.smile));
+      // A move file's expressions, and back to 0 the ones it stopped setting.
+      const set = new Set();
+      if (this.action?.faces) {
+        const at = t - this.action.start;
+        const w = ease(Math.min(at / FADE_IN, (this.action.duration - at) / FADE_OUT, 1));
+        for (const f of this.action.faces(at)) {
+          em.setValue(f.name, f.preset ? f.value * w : f.value);
+          set.add(f.name);
+        }
+      }
+      for (const n of this.faceSet) if (!set.has(n) && !OWN_FACES.has(n)) em.setValue(n, 0);
+      this.faceSet = set;
     }
 
     this.appearance?.beforeUpdate();

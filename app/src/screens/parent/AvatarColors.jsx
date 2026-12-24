@@ -86,7 +86,7 @@ export default function AvatarColors({ rows, onSave, finishSets = [], onRenameFi
         <div key={set.id} className="stack avatar-color-row">
           <span className="small">
             <button className="link-button" disabled={busy} title="Rename it"
-              onClick={() => setNaming({ set, finish: { id: '_name', label: set.label, fileLabel: set.fileLabel }, mode: 'rename', value: set.label })}><b>⛏️ {set.label}</b> ✏️</button>
+              onClick={() => setNaming({ set, finish: { id: '_name', label: set.label, fileLabel: set.fileLabel }, mode: 'rename', value: set.label })}><b>✨ {set.label}</b> ✏️</button>
             <span className="muted"> · its looks come with the avatar: tap one to rename it or set its prices</span></span>
           <div className="creator-swatches">
             {set.options.map((f) => (
@@ -100,7 +100,7 @@ export default function AvatarColors({ rows, onSave, finishSets = [], onRenameFi
         </div>
       ))}
       {naming && (
-        <Sheet title={naming.finish.id === '_name' ? `⛏️ ${naming.set.label}` : `⛏️ ${naming.set.label}: ${naming.finish.label}`} closeLabel="Cancel" onClose={() => setNaming(null)}>
+        <Sheet title={naming.finish.id === '_name' ? `✨ ${naming.set.label}` : `✨ ${naming.set.label}: ${naming.finish.label}`} closeLabel="Cancel" onClose={() => setNaming(null)}>
           {!naming.mode && (
             <>
               <button className="btn" onClick={() => setNaming({ ...naming, mode: 'rename' })}>✏️ Rename</button>
@@ -110,7 +110,7 @@ export default function AvatarColors({ rows, onSave, finishSets = [], onRenameFi
           )}
           {naming.mode === 'price' && (
             <form className="stack" onSubmit={savePrices}>
-              <p className="muted small">Credits for each piece in this look (empty or 0: free).</p>
+              <p className="muted small">Credits for each piece in this look (empty or 0: free).{naming.set.samePrice && ` One price for all of the ${naming.set.label}: it’s saved on its other looks too, and buying one look buys them all.`}</p>
               {pieces.map((p) => (
                 <label key={p.key} className="row small finish-price">
                   <span className="grow"><b>{p.label}</b>{avatars.filter((a) => a.parts?.finishes).length > 1 && <span className="muted"> · {p.avatarName}</span>}

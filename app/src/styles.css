@@ -1201,6 +1201,8 @@ input.line-text { font: inherit; padding: 4px 8px; }
 .creator-swatch.active { border-color: var(--c, #3b82f6); box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.35); }
 .creator-swatch.painted { font-size: 18px; line-height: 1; text-shadow: 0 0 3px rgba(0, 0, 0, 0.6); }
 /* A finish (the Minecraft chest's diamond, copper, iron, gold): a swatch with its name under it. */
+.creator-words { gap: 6px; }
+.finish-words { display: inline-flex; gap: 6px; align-items: center; margin-left: 6px; }
 .creator-finish { background: none; border: none; padding: 0; color: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 0.75rem; font-weight: 700; }
 .creator-finish .creator-swatch { display: flex; align-items: center; justify-content: center; font-size: 16px; }
 .creator-finish.active .creator-swatch { border-color: var(--c, #3b82f6); box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.35); }

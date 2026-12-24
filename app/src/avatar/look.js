@@ -21,6 +21,11 @@ import * as THREE from 'three';
 // Finishes: options that are one piece in different looks (the Minecraft
 // chest in diamond, copper, iron and gold); kids see one piece with a row of
 // finish swatches. Each finish stays its own option, with its own price.
+// swaps on an option: while it shows, another slot shows another option in
+// place of the kid's choice (the Minecraft chests show the flame sword in
+// the hand, not at the hip, where it would stick through); the choice is
+// kept. moves on an option: what the avatar does while it shows (a built-in
+// action left out or played from a file, or an extra one; avatarScene.js).
 // A tab color ({ slot, byOption }) is one color for a slot, kept when the
 // kid wears another piece there: each piece has its own materials and
 // default (as it's painted), and a piece that's locked, or a tab color
@@ -42,6 +47,38 @@ export function hiddenSlots(parts, slots) {
   for (const s of parts?.slots || []) {
     const o = s.options.find((x) => x.id === slots?.[s.id]);
     for (const h of o?.hides || []) if (h !== s.id && !out[h]) out[h] = { slot: s, option: o };
+  }
+  return out;
+}
+
+// What each slot shows for a look's slots: nothing where a worn piece hides
+// the slot, and another option where a shown piece swaps it. Returns {
+// shown: { <slot>: option id or null }, swapped: { <slot>: { from, to, by:
+// { slot, option } } } }.
+export function shownSlots(parts, slots) {
+  const hidden = hiddenSlots(parts, slots);
+  const shown = {};
+  for (const s of parts?.slots || []) shown[s.id] = hidden[s.id] && s.kind === 'show' ? null : slots?.[s.id] ?? null;
+  const swapped = {};
+  for (const s of parts?.slots || []) {
+    const o = shown[s.id] != null && s.options.find((x) => x.id === shown[s.id]);
+    for (const [slot, map] of Object.entries(o?.swaps || {})) {
+      const from = slots?.[slot];
+      if (swapped[slot] || shown[slot] == null || !map[from]) continue;
+      swapped[slot] = { from, to: map[from], by: { slot: s, option: o } };
+    }
+  }
+  for (const [slot, w] of Object.entries(swapped)) shown[slot] = w.to;
+  return { shown, swapped };
+}
+
+// The moves the shown pieces change ({ <move>: false | file | { file,
+// label } }, the first piece naming a move wins).
+export function movesOf(parts, shown) {
+  const out = {};
+  for (const s of parts?.slots || []) {
+    const o = shown?.[s.id] != null && s.options.find((x) => x.id === shown[s.id]);
+    for (const [k, v] of Object.entries(o?.moves || {})) if (!(k in out)) out[k] = v;
   }
   return out;
 }
@@ -218,10 +255,9 @@ export class AvatarLook {
     const resting = {};
     const pictures = [];
     // What shows: a slot another worn piece hides (the top under the
-    // Minecraft chest) shows none of its parts. The look keeps its choice.
-    const hidden = hiddenSlots(this.parts, slots);
-    const shown = {};
-    for (const s of this.parts.slots || []) shown[s.id] = hidden[s.id] && s.kind === 'show' ? null : slots[s.id];
+    // Minecraft chest) shows none of its parts, and one it swaps shows the
+    // other option. The look keeps its choice.
+    const { shown } = shownSlots(this.parts, slots);
     const was = this.applied.shown || this.applied.slots;
     for (const s of this.parts.slots || []) {
       const opt = s.options.find((o) => o.id === slots[s.id]);
@@ -237,6 +273,8 @@ export class AvatarLook {
     // The moves the pieces worn now rule out (the diamond chest's shoulder boxes).
     this.armLimits = (this.parts.slots || []).filter((s) => s.kind === 'show')
       .map((s) => s.options.find((o) => o.id === shown[s.id])?.armLimit).filter(Boolean);
+    // What the pieces shown now do to the moves (the flame sword's own run).
+    this.moves = movesOf(this.parts, shown);
     this.resting = resting;
     for (const n of Object.keys(resting)) this.touched.add(n);
     this.applied = { colors, slots, shown, tinted };

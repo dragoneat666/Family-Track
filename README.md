@@ -399,7 +399,27 @@ checks it and says if a material it names isn't in the avatar. In
   that has the look's id and `finish: "<set id>"`; kids see one piece with a
   row of swatches (the `swatch` color and the name) under it. A finish has no
   tab color (not in `byOption`). The grown-up can rename the looks on the
-  Avatars page (one name for every avatar) but not add any.
+  Avatars page (one name for every avatar) but not add any. A set with
+  `row: "<word>"` shows its looks as word buttons after that word, not
+  color dots (the flame sword: "Where": In hand, open / At hip, closed), and
+  `samePrice: true` makes it one piece with one price: a price set on one
+  look is set on all of them, and buying one look buys them all.
+- A show option's `swaps: { "<slot>": { "<option>": "<other option>" } }`:
+  while it shows, that slot shows the other option (its parts, moves and
+  arm limits) in place of the kid's choice, which is kept and comes back
+  when the piece comes off; the swapped choice can't be picked meanwhile
+  (the Minecraft chests show the flame sword in the hand, not at the hip,
+  where it would stick through them).
+- A show option's `moves` change what the avatar does while it shows:
+  `{ "<built-in action>": false }` leaves it out (no button, not at
+  random); `{ "<built-in action>": "<file>.vrma" }` plays that file from the
+  zip in its place (same button, name and face); `{ "<new id>": { file,
+  label } }` adds an action of its own. The files are kept with the parts
+  set and arm limits apply to them too. Expressions a file moves (a
+  custom one like the sword's `swordHand`, or a face like `angry`) play
+  with it and go back to 0 when it ends, is cut short, or the piece comes
+  off. On the brushing screen, which leaves little room at the sides, the
+  camera makes room for what's worn standing about (a sword held out).
 - A show option's `hides: ["<slot>"]` takes those slots off while it's worn
   (the Minecraft chest hides the top, so nothing shows through); picking
   something in one of them takes the piece off instead, back to its slot's

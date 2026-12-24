@@ -121,15 +121,25 @@ function listing(kidId) {
   if (kidId != null) {
     for (const r of db.prepare('SELECT avatar_id, look FROM avatar_looks WHERE profile_id = ?').all(kidId)) looks[r.avatar_id] = JSON.parse(r.look);
     for (const r of db.prepare('SELECT avatar_id, slot, option FROM avatar_owned WHERE profile_id = ?').all(kidId)) ((owned[r.avatar_id] ??= {})[r.slot] ??= []).push(r.option);
+    // Owning one look of a samePrice set (the flame sword) is owning them all.
+    for (const a of avatars) {
+      const parts = owned[a.id] && partsOf(a);
+      for (const s of parts?.slots || []) {
+        const have = owned[a.id][s.id];
+        for (const o of have ? s.options : []) if (!have.includes(o.id) && samePriceIds(parts, s, o).some((id) => have.includes(id))) have.push(o.id);
+      }
+    }
     credits = creditsOf(kidId);
   }
   return { avatars: avatars.map(toAvatar), moves: allMoves().map(toMove), chosen: chosenFor(kidId, avatars), looks, owned, credits, makeItMine: getSettings().makeItMine };
 }
 
 // Whether a kid has a piece: it's free (no price, or the starting choice)
-// or they own it.
-function hasPiece(kidId, avatarId, slotId, o) {
-  return !o.price || !!db.prepare('SELECT 1 FROM avatar_owned WHERE profile_id = ? AND avatar_id = ? AND slot = ? AND option = ?').get(kidId, avatarId, slotId, o.id);
+// or they own it (or another look of its samePrice set).
+function hasPiece(kidId, avatarId, parts, slot, o) {
+  if (!o.price) return true;
+  const ids = samePriceIds(parts, slot, o);
+  return !!db.prepare(`SELECT 1 FROM avatar_owned WHERE profile_id = ? AND avatar_id = ? AND slot = ? AND option IN (${ids.map(() => '?').join(',')})`).get(kidId, avatarId, slot.id, ...ids);
 }
 const num = (n) => Number(n || 0).toLocaleString('en-US');
 
@@ -143,6 +153,8 @@ export const AVATAR_PALETTES = ['eye', 'hair', 'clothing'];
 // swatches, or none (always as it's painted).
 const COLOR_MODES = ['palette', 'own', 'none'];
 const PICTURE = /\.(png|jpe?g|webp)$/i;
+// A move file in a parts set (an option's own moves: the flame sword's run).
+const MOVE_FILE = /\.vrma$/i;
 
 // parts.json checked and cut down to what the app uses. files: the paths in
 // the zip (relative to parts.json). Throws a 400 saying what's wrong.
@@ -155,6 +167,38 @@ function cleanParts(raw, files) {
     const clean = String(p).replace(/\\/g, '/').replace(/^\.\//, '');
     if (!PICTURE.test(clean) || clean.split('/').includes('..') || !files.has(clean)) throw bad(`${where}: picture ${p} isn’t in the zip`);
     return clean;
+  };
+  const moveFile = (p, where) => {
+    const clean = String(p).replace(/\\/g, '/').replace(/^\.\//, '');
+    if (!MOVE_FILE.test(clean) || clean.split('/').includes('..') || !files.has(clean)) throw bad(`${where}: move ${p} isn’t in the zip (a .vrma file)`);
+    return clean;
+  };
+  // moves: what the avatar does while an option shows. { <move>: false }
+  // = that built-in action doesn't play; { <move>: "<file>" } = the file
+  // plays in its place (same button); { <new id>: { file, label } } = an
+  // extra action while it shows.
+  const movesOf = (m, where) => {
+    const out = {};
+    for (const [k, v] of Object.entries(m && typeof m === 'object' && !Array.isArray(m) ? m : {}).slice(0, 20)) {
+      if (!ID.test(k)) throw bad(`${where}: move ${k} needs an id (letters, numbers, - or _)`);
+      if (v === false) out[k] = false;
+      else if (typeof v === 'string') out[k] = moveFile(v, `${where}/${k}`);
+      else if (v && typeof v === 'object') out[k] = { file: moveFile(v.file, `${where}/${k}`), label: label(v.label, k) };
+      else throw bad(`${where}: move ${k} must be false, a file or { file, label }`);
+    }
+    return Object.keys(out).length ? out : undefined;
+  };
+  // swaps: { <slot>: { <option>: <other option> } }: while this option
+  // shows, that slot shows the other option (the kid's choice is kept).
+  const swapsOf = (w) => {
+    const out = {};
+    for (const [slot, map] of Object.entries(w && typeof w === 'object' ? w : {}).slice(0, 10)) {
+      if (!ID.test(slot) || !map || typeof map !== 'object') continue;
+      const m = {};
+      for (const [a, b] of Object.entries(map).slice(0, 20)) if (ID.test(a) && ID.test(String(b)) && a !== String(b)) m[a] = String(b);
+      if (Object.keys(m).length) out[slot] = m;
+    }
+    return Object.keys(out).length ? out : undefined;
   };
   // previewWith: other choices worn in a picture ({ top: 'crop-top' }).
   const withChoices = (w) => {
@@ -252,6 +296,10 @@ function cleanParts(raw, files) {
         // finish: this option is one look of a finish set (copper of the
         // Minecraft armor); its id is the finish's id.
         if (o.finish != null) opt.finish = String(o.finish);
+        const swaps = swapsOf(o.swaps);
+        if (swaps) opt.swaps = swaps;
+        const moves = movesOf(o.moves, `${id}/${oid}`);
+        if (moves) opt.moves = moves;
       } else {
         opt.restingFace = {};
         for (const [n, w] of Object.entries(o.restingFace || {}).slice(0, 20)) {
@@ -283,11 +331,22 @@ function cleanParts(raw, files) {
       id: uniqueId(x.id, `finish ${id}`), label: label(x.label, String(x.id)), swatch: HEX.test(x.swatch || '') ? x.swatch.toLowerCase() : '#cccccc'
     }));
     if (!options.length) throw bad(`finish ${id} has no options`);
-    return { id, label: label(f.label, id), options };
+    // row: the word in front of its buttons, which are words, not color
+    // dots (the flame sword: "Where": In hand / At hip). samePrice: one
+    // price for the set, and buying one look buys them all.
+    const row = text(f.row, 20);
+    return { id, label: label(f.label, id), ...(row ? { row } : {}), ...(f.samePrice === true ? { samePrice: true } : {}), options };
   });
   for (const s of slots) {
     for (const o of s.options) {
       for (const h of o.hides || []) if (!slots.some((x) => x.id === h)) throw bad(`${s.id}/${o.id} hides ${h}, and there's no slot ${h}`);
+      for (const [slot, map] of Object.entries(o.swaps || {})) {
+        const t = slots.find((x) => x.id === slot);
+        if (!t || t === s) throw bad(`${s.id}/${o.id} swaps in ${slot}, and there's no other slot ${slot}`);
+        for (const [a, b] of Object.entries(map)) {
+          if (!t.options.some((x) => x.id === a) || !t.options.some((x) => x.id === b)) throw bad(`${s.id}/${o.id} swaps ${slot}/${a} for ${slot}/${b}: slot ${slot} has no option ${t.options.some((x) => x.id === a) ? b : a}`);
+        }
+      }
       if (o.finish == null) continue;
       const f = finishes.find((x) => x.id === o.finish);
       if (!f) throw bad(`${s.id}/${o.id}: there's no finish ${o.finish}`);
@@ -307,6 +366,22 @@ function cleanParts(raw, files) {
   }
   if (!colors.length && !slots.length) throw bad('no colors or slots');
   return { base: { id: text(raw.base?.id, 40) || null, label: text(raw.base?.label, 40) || null }, colors, slots, ...(finishes.length ? { finishes } : {}) };
+}
+
+// The move files an option names (its moves).
+const movesFiles = (o) => Object.values(o.moves || {}).map((v) => (typeof v === 'string' ? v : v?.file)).filter(Boolean);
+
+// The options of a slot that cost one price together with o (a finish set
+// with samePrice: the flame sword in the hand and at the hip), o included.
+function samePriceIds(parts, slot, o) {
+  const set = o.finish && parts.finishes?.find((f) => f.id === o.finish);
+  return set?.samePrice ? slot.options.filter((x) => x.finish === set.id).map((x) => x.id) : [o.id];
+}
+
+// What kids call a piece: a samePrice set's name (the Flame sword), else its own.
+function pieceName(parts, o) {
+  const set = o.finish && parts.finishes?.find((f) => f.id === o.finish);
+  return set?.samePrice ? set.label : o.label;
 }
 
 // Every material a color tints (a tab color: all its pieces').
@@ -338,7 +413,7 @@ function saveParts(avatarId, zipFile) {
   for (const e of entries) {
     if (!e.name.startsWith(root) || e.name === json.name) continue;
     const rel = e.name.slice(root.length);
-    if (PICTURE.test(rel) && !rel.split('/').includes('..') && !rel.startsWith('/') && !/(^|\/)(__MACOSX|\.)/.test(rel)) files.set(rel, e.data);
+    if ((PICTURE.test(rel) || MOVE_FILE.test(rel)) && !rel.split('/').includes('..') && !rel.startsWith('/') && !/(^|\/)(__MACOSX|\.)/.test(rel)) files.set(rel, e.data);
   }
   let raw;
   try {
@@ -347,7 +422,7 @@ function saveParts(avatarId, zipFile) {
     throw httpError(400, 'parts.json isn’t valid JSON');
   }
   const parts = cleanParts(raw, new Set(files.keys()));
-  const used = new Set(parts.slots.flatMap((s) => s.options.flatMap((o) => [o.thumb, o.texture])).filter(Boolean));
+  const used = new Set(parts.slots.flatMap((s) => s.options.flatMap((o) => [o.thumb, o.texture, ...movesFiles(o)])).filter(Boolean));
   const dir = path.join(PARTS, String(avatarId));
   const tmp = `${dir}.new-${Date.now()}`;
   for (const rel of used) {
@@ -442,8 +517,15 @@ function withEdits(parts, edits, rows = getSettings().avatarColors, finishNames 
       if (options.every((o) => o.hidden)) options = options.map(({ hidden, ...o }) => o);
       const usable = (id) => options.some((o) => o.id === id && !o.hidden);
       const def = [se?.default, s.default].find(usable) ?? options.find((o) => !o.hidden).id;
-      // The starting choice is always free: every kid has it.
-      options = options.map(({ price, ...o }) => (price && o.id !== def ? { ...o, price } : o));
+      // A samePrice set (the flame sword) costs what its first priced look does.
+      for (const f of parts.finishes || []) {
+        if (!f.samePrice) continue;
+        const p = options.find((o) => o.finish === f.id && o.price)?.price;
+        options = options.map((o) => (o.finish === f.id ? (p ? { ...o, price: p } : (({ price, ...x }) => x)(o)) : o));
+      }
+      // The starting choice is always free: every kid has it (and with it its samePrice set).
+      const freeIds = samePriceIds({ finishes: parts.finishes }, { options }, options.find((o) => o.id === def));
+      options = options.map(({ price, ...o }) => (price && !freeIds.includes(o.id) ? { ...o, price } : o));
       return { ...named(s, se), default: def, options };
     })
   };
@@ -495,12 +577,13 @@ avatarsRouter.get('/:id/file.vrm', (req, res) => sendFile(res, avatarFile(avatar
 avatarsRouter.get('/:id/parts/*file', (req, res) => {
   const a = avatarRow(req.params.id);
   const rel = [].concat(req.params.file).join('/');
-  if (!PICTURE.test(rel) || rel.split('/').some((x) => x === '..' || !x)) throw httpError(404, 'File not found');
+  if (!(PICTURE.test(rel) || MOVE_FILE.test(rel)) || rel.split('/').some((x) => x === '..' || !x)) throw httpError(404, 'File not found');
   const taken = rel.startsWith(APP_PICTURES) ? rel.slice(APP_PICTURES.length) : null;
   if (taken?.includes('/')) throw httpError(404, 'File not found');
   const file = taken ? path.join(PICTURES, String(a.id), taken) : path.join(PARTS, String(a.id), rel);
   res.set('Cache-Control', 'private, max-age=31536000, immutable');
   if (!fs.existsSync(file)) throw httpError(404, 'File not found');
+  if (MOVE_FILE.test(rel)) res.type('model/gltf-binary');
   res.sendFile(file);
 });
 
@@ -515,8 +598,8 @@ avatarsRouter.put('/kid/:kid/look', (req, res) => {
   const look = cleanLook(parts, req.body?.look);
   const worn = parts.slots.map((s) => [s, s.options.find((o) => o.id === look.slots[s.id])]).filter(([, o]) => o);
   if (!req.account.is_parent) {
-    const locked = worn.find(([s, o]) => !hasPiece(kid.id, a.id, s.id, o));
-    if (locked) throw httpError(400, `Buy the ${locked[1].label} first (${num(locked[1].price)} credits), or pick another one`);
+    const locked = worn.find(([s, o]) => !hasPiece(kid.id, a.id, parts, s, o));
+    if (locked) throw httpError(400, `Buy the ${pieceName(parts, locked[1])} first (${num(locked[1].price)} credits), or pick another one`);
   }
   db.transaction(() => {
     db.prepare(`INSERT INTO avatar_looks (profile_id, avatar_id, look) VALUES (?, ?, ?)
@@ -540,12 +623,16 @@ avatarsRouter.post('/kid/:kid/buy', (req, res) => {
   const s = slotOf(parts, req.body?.slot);
   const o = s.options.find((x) => x.id === req.body?.option && !x.hidden);
   if (!o) throw httpError(404, 'That piece isn’t there');
+  const name = pieceName(parts, o);
   db.transaction(() => {
-    if (hasPiece(kid.id, a.id, s.id, o)) throw httpError(400, `The ${o.label} is already yours`);
+    if (hasPiece(kid.id, a.id, parts, s, o)) throw httpError(400, `The ${name} is already yours`);
     const have = creditsOf(kid.id);
-    if (have < o.price) throw httpError(400, `The ${o.label} is ${num(o.price)} credits and you have ${num(have)}: brush your teeth and do your daily list to earn more!`);
-    db.prepare('INSERT INTO avatar_owned (profile_id, avatar_id, slot, option, price) VALUES (?, ?, ?, ?, ?)').run(kid.id, a.id, s.id, o.id, o.price);
-    db.prepare("INSERT INTO brush_credits (profile_id, amount, kind, note) VALUES (?, ?, 'avatar', ?)").run(kid.id, -o.price, `${o.label} for ${a.name}`);
+    if (have < o.price) throw httpError(400, `The ${name} is ${num(o.price)} credits and you have ${num(have)}: brush your teeth and do your daily list to earn more!`);
+    // A samePrice set's other looks come with it (at no price of their own).
+    for (const id of samePriceIds(parts, s, o)) {
+      db.prepare('INSERT OR IGNORE INTO avatar_owned (profile_id, avatar_id, slot, option, price) VALUES (?, ?, ?, ?, ?)').run(kid.id, a.id, s.id, id, id === o.id ? o.price : 0);
+    }
+    db.prepare("INSERT INTO brush_credits (profile_id, amount, kind, note) VALUES (?, ?, 'avatar', ?)").run(kid.id, -o.price, `${name} for ${a.name}`);
   })();
   logEvent('credits', { kid: kid.id, amount: -o.price, kind: 'avatar', avatar: a.id, piece: `${s.id}/${o.id}`, total: creditsOf(kid.id) }, req);
   res.json(listing(kid.id));
@@ -729,7 +816,7 @@ avatarsRouter.put('/:id/parts/edit', requireAdult, (req, res) => {
       if ('price' in b) {
         const p = Math.round(Number(b.price) || 0);
         if (!(p >= 0 && p <= 100000)) throw httpError(400, 'A price is 0 (free) to 100,000 credits');
-        at(edits, 'options', s.id, o.id).price = p || undefined;
+        for (const id of samePriceIds(raw, s, o)) at(edits, 'options', s.id, id).price = p || undefined;
       }
       if ('colorMode' in b) {
         const c = raw.colors.find((x) => x.slot === s.id && x.byOption?.[o.id]);
