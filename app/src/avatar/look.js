@@ -83,6 +83,17 @@ export function movesOf(parts, shown) {
   return out;
 }
 
+// The files the shown pieces play all the time (an option's loop: the wings'
+// flutter): only their expressions are used.
+export function loopsOf(parts, shown) {
+  const out = [];
+  for (const s of parts?.slots || []) {
+    const o = shown?.[s.id] != null && s.options.find((x) => x.id === shown[s.id]);
+    if (o?.loop && !out.includes(o.loop)) out.push(o.loop);
+  }
+  return out;
+}
+
 // The slots after a kid picks option in slot: a piece that hides that slot
 // comes off (picking a top takes the Minecraft chest off), back to the
 // slot's "none" (else a piece with no parts, else its starting choice).
@@ -275,6 +286,7 @@ export class AvatarLook {
       .map((s) => s.options.find((o) => o.id === shown[s.id])?.armLimit).filter(Boolean);
     // What the pieces shown now do to the moves (the flame sword's own run).
     this.moves = movesOf(this.parts, shown);
+    this.loops = loopsOf(this.parts, shown);
     this.resting = resting;
     for (const n of Object.keys(resting)) this.touched.add(n);
     this.applied = { colors, slots, shown, tinted };

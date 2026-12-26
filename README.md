@@ -420,6 +420,10 @@ checks it and says if a material it names isn't in the avatar. In
   with it and go back to 0 when it ends, is cut short, or the piece comes
   off. On the brushing screen, which leaves little room at the sides, the
   camera makes room for what's worn standing about (a sword held out).
+- A show option's `loop: "<file>.vrma"` plays over and over while it shows
+  (the wings' flutter). Only its expressions are used. A move that sets the
+  same expressions (Fly) fades in over it and back out again, and they go
+  back to 0 when the piece comes off.
 - A show option's `hides: ["<slot>"]` takes those slots off while it's worn
   (the Minecraft chest hides the top, so nothing shows through); picking
   something in one of them takes the piece off instead, back to its slot's

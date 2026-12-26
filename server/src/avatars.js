@@ -300,6 +300,9 @@ function cleanParts(raw, files) {
         if (swaps) opt.swaps = swaps;
         const moves = movesOf(o.moves, `${id}/${oid}`);
         if (moves) opt.moves = moves;
+        // loop: a move file played over and over while this option shows
+        // (the wings' flutter); only its expressions are used.
+        if (o.loop != null) opt.loop = moveFile(o.loop, `${id}/${oid} loop`);
       } else {
         opt.restingFace = {};
         for (const [n, w] of Object.entries(o.restingFace || {}).slice(0, 20)) {
@@ -368,8 +371,8 @@ function cleanParts(raw, files) {
   return { base: { id: text(raw.base?.id, 40) || null, label: text(raw.base?.label, 40) || null }, colors, slots, ...(finishes.length ? { finishes } : {}) };
 }
 
-// The move files an option names (its moves).
-const movesFiles = (o) => Object.values(o.moves || {}).map((v) => (typeof v === 'string' ? v : v?.file)).filter(Boolean);
+// The move files an option names (its moves and its loop).
+const movesFiles = (o) => [...Object.values(o.moves || {}).map((v) => (typeof v === 'string' ? v : v?.file)), o.loop].filter(Boolean);
 
 // The options of a slot that cost one price together with o (a finish set
 // with samePrice: the flame sword in the hand and at the hip), o included.

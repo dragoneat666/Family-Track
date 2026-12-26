@@ -109,6 +109,7 @@ export class AvatarScene {
     this.moves = []; // { id, name, kind, url, source (once loaded) }
     this.partMoves = new Map(); // url|label -> a move from the parts set (a piece's moves)
     this.faceSet = new Set(); // expressions a move file set last frame
+    this.loops = []; // what the pieces worn now play all the time (their loop files)
     this.lookWidth = 0; // room at the sides what it wears needs (narrow screens)
     this.idleMove = null;
     this.fitted = new WeakMap(); // move -> { key, ok } (fits)
@@ -169,6 +170,7 @@ export class AvatarScene {
     if (!this.appearance) this.appearance = new AvatarLook(this.vrm, parts, fileUrl, headers);
     else if (JSON.stringify(this.appearance.parts) !== JSON.stringify(parts)) this.appearance.setParts(parts, fileUrl);
     await this.appearance.apply(look, options);
+    this.setLoops(this.appearance.loops || []);
     // An action that what it wears now plays differently (or not) stops.
     const a = this.action;
     if (a?.what != null) {
@@ -177,6 +179,16 @@ export class AvatarScene {
     }
     this.measureWidth();
     this.resize();
+  }
+
+  // The loop files of the pieces worn now (the wings' flutter), loaded and
+  // then played over and over; one that can't be loaded is left out.
+  async setLoops(files) {
+    const key = files.map((f) => this.appearance.fileUrl(f)).join('|');
+    if (key === this.loopKey) return;
+    this.loopKey = key;
+    const list = await Promise.all(files.map((f) => this.loadMove(this.partMove(f, f, null)).catch(() => null)));
+    if (this.loopKey === key && !this.destroyed) this.loops = list.filter((src) => src?.faces);
   }
 
   // On a narrow screen (fitWidth under 1): how much room at the sides what
@@ -336,7 +348,7 @@ export class AvatarScene {
       if (!bone || !(prop === 'quaternion' || (prop === 'position' && bone === 'hips'))) continue;
       parts.push({ bone, prop, interp: track.createInterpolant() });
     }
-    if (!parts.length) return null;
+    if (!parts.length && !faces.length) return null;
     const hipsRest = this.hipsRest;
     const hipsHeight = this.hipsHeight;
     return {
@@ -648,12 +660,18 @@ export class AvatarScene {
       const blink = b >= 0 && b < 0.16 ? Math.sin((b / 0.16) * Math.PI) : 0;
       em.setValue('blink', blink * (1 - this.smile));
       // A move file's expressions, and back to 0 the ones it stopped setting.
+      // Under it, what the pieces play all the time (the wings' flutter); a
+      // move that sets the same expressions fades in over it and out again.
       const set = new Set();
+      const loop = new Map();
+      for (const src of this.loops) for (const f of src.faces(t % src.duration)) loop.set(f.name, f.value);
+      for (const [n, v] of loop) { em.setValue(n, v); set.add(n); }
       if (this.action?.faces) {
         const at = t - this.action.start;
         const w = ease(Math.min(at / FADE_IN, (this.action.duration - at) / FADE_OUT, 1));
         for (const f of this.action.faces(at)) {
-          em.setValue(f.name, f.preset ? f.value * w : f.value);
+          const under = loop.get(f.name);
+          em.setValue(f.name, under != null ? under + (f.value - under) * w : f.preset ? f.value * w : f.value);
           set.add(f.name);
         }
       }
