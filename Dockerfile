@@ -9,6 +9,8 @@ RUN npm run build
 # 2. The server, which also serves the web app for testing in a browser.
 FROM node:24-slim
 WORKDIR /srv
+# ffmpeg: bedtime stories keep just the sound of an audio or video file.
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production DATA_DIR=/data PORT=8080
 COPY server/package.json server/package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund

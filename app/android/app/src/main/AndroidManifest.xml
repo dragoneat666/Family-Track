@@ -61,6 +61,8 @@
         <service android:name=".read.WatchService" android:exported="false" android:foregroundServiceType="mediaProjection" />
         <!-- Sleep sounds: keeps playing with the tablet locked (sleep/). -->
         <service android:name=".sleep.SleepService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <!-- Bedtime stories: the same, for one story with a sleep timer (sleep/). -->
+        <service android:name=".sleep.StoryService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <!-- The text reader comes from Google Play services. -->
         <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="ocr" />
         <receiver android:name=".notify.BootReceiver" android:exported="false" android:directBootAware="true">

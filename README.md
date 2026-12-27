@@ -528,6 +528,29 @@ loop (the end fades into the start), as loud as the others, at most 6
 minutes, then sent as a WAV. Sound files are kept with the songs (not in the
 nightly database backup).
 
+### Bedtime stories
+
+Kids get **📖 Bedtime stories** on their home screen: a picture of each
+book to pick from, then the story's own window with its name, author and
+narrator, play/pause, a slider and 30-second jumps. Its **😴 Sleep timer**
+is on at 20 minutes unless they pick another (off, 10, 30, 45 minutes or an
+hour). It counts down only while the story plays, fades out over the last
+30 seconds, then stops the story where it is: next time the window offers
+**Keep listening from 20:00** or **Start over** (each kid's place in each
+story is kept on the tablet). On the tablets a story plays from its own
+media service (Pause/Play and Stop on its notification) next to any sleep
+sounds, with the screen locked, and each story is downloaded once and kept
+(the last 6 played), so it works offline after that.
+
+Kids Setup → **📖 Stories** adds them: **＋ Add a story** takes any audio or
+video file (a long video is fine, up to 2 GB) with its name, author,
+narrator and a picture of the book. The server keeps only the sound
+(`server/src/stories.js`, with ffmpeg): one mono AAC file, about as loud as
+the other stories, roughly 30 MB an hour. That takes a minute or two for a
+long video; the list shows how far along it is, and kids see the story once
+it's ready. Each story can be changed (details, picture), hidden or deleted.
+Story files are kept with the songs (not in the nightly database backup).
+
 ### Each character's page
 
 Characters shows every character as a tile; tapping one opens its page:

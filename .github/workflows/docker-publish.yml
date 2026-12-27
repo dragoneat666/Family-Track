@@ -34,10 +34,16 @@ jobs:
             type=raw,value=latest
             type=sha,format=short
 
+      # Buildx with GitHub's cache: layers that didn't change (ffmpeg, say)
+      # are reused, so the server only downloads what's new.
+      - uses: docker/setup-buildx-action@v3
+
       - uses: docker/build-push-action@v6
         with:
           context: .
           push: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |

@@ -33,6 +33,7 @@ import { startBackups } from './backup.js';
 import { logEvent, requestLog } from './log.js';
 import { getWeather, findPlaces, cleanPlace } from './weather.js';
 import { sleepRouter, addBuiltins, makeBuiltins } from './sleep.js';
+import { storiesRouter, storiesAfterRestart } from './stories.js';
 
 const VERSION = process.env.APP_VERSION || 'dev';
 const app = express();
@@ -184,6 +185,7 @@ app.use('/api/lists', requireAdult, listsRouter);
 app.use('/api/reminders', remindersRouter);
 app.use('/api/calendar', calendarRouter);
 app.use('/api/sleep-sounds', sleepRouter);
+app.use('/api/stories', storiesRouter);
 app.use('/api/contacts', contactsRouter);
 app.use('/api/recipes', recipesRouter);
 app.use('/api/meals', mealsRouter);
@@ -1695,8 +1697,11 @@ db.prepare("UPDATE dances SET status = 'error', error = 'The server restarted be
 fs.rmSync(TMP_DIR, { recursive: true, force: true });
 fs.mkdirSync(TMP_DIR, { recursive: true });
 
-app.listen(PORT, () => logEvent('server started', { version: VERSION, port: PORT }));
+const server = app.listen(PORT, () => logEvent('server started', { version: VERSION, port: PORT }));
+// A long story's video can take a while to upload (Node stops a request after 5 minutes).
+server.requestTimeout = 30 * 60 * 1000;
 startBackups();
 // Sleep sounds: a row for each built-in, and their files made in the background.
 addBuiltins();
 makeBuiltins();
+storiesAfterRestart();

@@ -12,6 +12,7 @@ import KidChores from '../chores/KidChores.jsx';
 import KidCredits from '../credits/KidCredits.jsx';
 import KidAvatar from '../avatar/KidAvatar.jsx';
 import SleepScreen from '../sleep/SleepScreen.jsx';
+import StoriesScreen from '../sleep/StoriesScreen.jsx';
 
 // A kid's screens: home (with My Day), brushing, building, exercises, the
 // Characters screen, My Week, sleep sounds and Contacts (to look numbers up). Used for real kids and for the test kid in the parent area (top =
@@ -55,6 +56,8 @@ export default function KidArea({ profile, onSettings, top }) {
       return <KidAvatar profile={profile} onExit={home} />;
     case 'sleep':
       return <SleepScreen profile={profile} onExit={home} />;
+    case 'stories':
+      return <StoriesScreen profile={profile} onExit={home} />;
     case 'contacts':
       return (
         <div className="kid-page" style={{ '--c': profile.color }}>
@@ -90,6 +93,7 @@ export default function KidArea({ profile, onSettings, top }) {
             onAvatar={() => go('avatar')}
             onWeek={() => go('week')}
             onSleep={() => go('sleep')}
+            onStories={() => go('stories')}
             onContacts={() => go('contacts')}
             onSettings={onSettings}
           />

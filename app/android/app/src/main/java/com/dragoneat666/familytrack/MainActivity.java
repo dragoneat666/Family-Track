@@ -8,6 +8,7 @@ import com.dragoneat666.familytrack.notify.NotifyPlugin;
 import com.dragoneat666.familytrack.read.ReadPlugin;
 import com.dragoneat666.familytrack.share.SharePlugin;
 import com.dragoneat666.familytrack.sleep.SleepPlugin;
+import com.dragoneat666.familytrack.sleep.StoryPlugin;
 import com.dragoneat666.familytrack.wallpaper.WallpaperPlugin;
 import com.getcapacitor.BridgeActivity;
 
@@ -28,6 +29,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(WallpaperPlugin.class);
         // Sleep sounds that keep playing with the tablet locked (see sleep/).
         registerPlugin(SleepPlugin.class);
+        // Bedtime stories, the same way.
+        registerPlugin(StoryPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

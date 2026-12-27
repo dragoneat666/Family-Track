@@ -7,9 +7,11 @@ import { money } from '../chores/money.js';
 import { streakLine, creditWord } from '../brush/credits.js';
 import ThemePicker from '../scenes/ThemePicker.jsx';
 import { usePlayer } from '../sleep/SleepScreen.jsx';
+import { useStory } from '../sleep/StoriesScreen.jsx';
 
-export default function KidHome({ profile, onBrush, onCharacters, onExercises, onChores, onCredits, onAvatar, onWeek, onSleep, onContacts, onSettings }) {
+export default function KidHome({ profile, onBrush, onCharacters, onExercises, onChores, onCredits, onAvatar, onWeek, onSleep, onStories, onContacts, onSettings }) {
   const sleep = usePlayer();
+  const story = useStory();
   const [state, setState] = useState(null);
   const [themes, setThemes] = useState(false); // the theme picker is open
   const [error, setError] = useState('');
@@ -90,6 +92,14 @@ export default function KidHome({ profile, onBrush, onCharacters, onExercises, o
               <span className="big-emoji">🌙</span>
               <span className="big-label">Sleep sounds</span>
               {sleep.playing && <span className="streak-chip">🔊 Playing</span>}
+            </button>
+          )}
+
+          {onStories && (
+            <button className="big-action stories" onClick={onStories}>
+              <span className="big-emoji">📖</span>
+              <span className="big-label">Bedtime stories</span>
+              {story.playing && <span className="streak-chip">🔊 Playing</span>}
             </button>
           )}
 

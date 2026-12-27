@@ -767,6 +767,26 @@ const MIGRATIONS = [
     version INTEGER NOT NULL DEFAULT 0,
     bytes INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );`,
+  // Bedtime stories (stories.js): a grown-up adds each one with its name,
+  // author, narrator and a picture of the book. status: making (the sound
+  // is being got ready), ready or failed (error says why).
+  // (AUTOINCREMENT: a deleted story's number is never used again, so a new
+  // one never picks up where a kid got to in the old one.)
+  `CREATE TABLE stories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    author TEXT NOT NULL DEFAULT '',
+    narrator TEXT NOT NULL DEFAULT '',
+    cover TEXT,
+    hidden INTEGER NOT NULL DEFAULT 0,
+    sort INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'making',
+    error TEXT,
+    version INTEGER NOT NULL DEFAULT 0,
+    seconds INTEGER NOT NULL DEFAULT 0,
+    bytes INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );`
 ];
 
