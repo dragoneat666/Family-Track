@@ -787,6 +787,21 @@ const MIGRATIONS = [
     seconds INTEGER NOT NULL DEFAULT 0,
     bytes INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );`,
+  // 42: pictures a grown-up sends to the kids. Every kid sees all of them;
+  // pictures_seen keeps the highest id each kid has looked past, so their
+  // tile can say how many are new (AUTOINCREMENT: ids only go up).
+  `CREATE TABLE pictures (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    file TEXT NOT NULL,
+    caption TEXT NOT NULL DEFAULT '',
+    width INTEGER NOT NULL DEFAULT 0,
+    height INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE pictures_seen (
+    profile_id INTEGER PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+    seen_up_to INTEGER NOT NULL DEFAULT 0
   );`
 ];
 

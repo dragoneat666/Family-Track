@@ -552,6 +552,17 @@ long video; the list shows how far along it is, and kids see the story once
 it's ready. Each story can be changed (details, picture), hidden or deleted.
 Story files are kept with the songs (not in the nightly database backup).
 
+### Pictures
+
+Kids Setup → **📸 Pictures** sends photos to the kids' tablets: **＋ Send
+pictures** takes up to 30 at a time, with an optional caption for all of
+them. Each is made tablet-sized on the server (at most 2048 px across, plus a
+small one for the grid). Every kid sees all of them on **📸 Pictures** on
+their home screen (the button shows up once there's one), newest first, with
+a "new" badge until they've opened the album. A picture opens full screen;
+swipe or use the arrows for the next one, swipe down to close. Kids can only
+look; captions can be changed and pictures deleted from Kids Setup.
+
 ### Each character's page
 
 Characters shows every character as a tile; tapping one opens its page:

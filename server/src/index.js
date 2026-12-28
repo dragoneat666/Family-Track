@@ -34,6 +34,7 @@ import { logEvent, requestLog } from './log.js';
 import { getWeather, findPlaces, cleanPlace } from './weather.js';
 import { sleepRouter, addBuiltins, makeBuiltins } from './sleep.js';
 import { storiesRouter, storiesAfterRestart, songToM4a } from './stories.js';
+import { picturesRouter } from './pictures.js';
 
 const VERSION = process.env.APP_VERSION || 'dev';
 const app = express();
@@ -186,6 +187,7 @@ app.use('/api/reminders', remindersRouter);
 app.use('/api/calendar', calendarRouter);
 app.use('/api/sleep-sounds', sleepRouter);
 app.use('/api/stories', storiesRouter);
+app.use('/api/pictures', picturesRouter);
 app.use('/api/contacts', contactsRouter);
 app.use('/api/recipes', recipesRouter);
 app.use('/api/meals', mealsRouter);

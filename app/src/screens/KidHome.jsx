@@ -8,10 +8,12 @@ import { streakLine, creditWord } from '../brush/credits.js';
 import ThemePicker from '../scenes/ThemePicker.jsx';
 import { usePlayer } from '../sleep/SleepScreen.jsx';
 import { useStory } from '../sleep/StoriesScreen.jsx';
+import { usePictureCount } from '../kids/PicturesScreen.jsx';
 
-export default function KidHome({ profile, onBrush, onCharacters, onExercises, onChores, onCredits, onAvatar, onWeek, onSleep, onStories, onContacts, onSettings }) {
+export default function KidHome({ profile, onBrush, onCharacters, onExercises, onChores, onCredits, onAvatar, onWeek, onSleep, onStories, onPictures, onContacts, onSettings }) {
   const sleep = usePlayer();
   const story = useStory();
+  const pictureCount = usePictureCount(profile.id);
   const [state, setState] = useState(null);
   const [themes, setThemes] = useState(false); // the theme picker is open
   const [error, setError] = useState('');
@@ -100,6 +102,15 @@ export default function KidHome({ profile, onBrush, onCharacters, onExercises, o
               <span className="big-emoji">📖</span>
               <span className="big-label">Bedtime stories</span>
               {story.playing && <span className="streak-chip">🔊 Playing</span>}
+            </button>
+          )}
+
+          {/* Shown once a grown-up has sent some (Kids Setup -> Pictures). */}
+          {onPictures && pictureCount?.total > 0 && (
+            <button className="big-action pictures" onClick={onPictures}>
+              <span className="big-emoji">📸</span>
+              <span className="big-label">Pictures</span>
+              {pictureCount.fresh > 0 && <span className="badge new">{pictureCount.fresh} new</span>}
             </button>
           )}
 
