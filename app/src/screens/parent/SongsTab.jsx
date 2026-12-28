@@ -75,7 +75,7 @@ export default function SongsTab({ onAuthLost }) {
     <div className="stack">
       {error && <p className="error">{error}</p>}
       {progress != null && (
-        <div className="card">Uploading… {Math.round(progress * 100)}%
+        <div className="card">{progress < 1 ? `Uploading… ${Math.round(progress * 100)}%` : 'Getting them ready… (FLAC and WAV songs take a few seconds each)'}
           <div className="progress"><i style={{ width: `${progress * 100}%` }} /></div>
         </div>
       )}

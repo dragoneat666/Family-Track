@@ -33,7 +33,7 @@ import { startBackups } from './backup.js';
 import { logEvent, requestLog } from './log.js';
 import { getWeather, findPlaces, cleanPlace } from './weather.js';
 import { sleepRouter, addBuiltins, makeBuiltins } from './sleep.js';
-import { storiesRouter, storiesAfterRestart } from './stories.js';
+import { storiesRouter, storiesAfterRestart, songToM4a } from './stories.js';
 
 const VERSION = process.env.APP_VERSION || 'dev';
 const app = express();
@@ -1067,9 +1067,11 @@ const songsDir = path.join(ASSETS_DIR, 'songs');
 const songFile = (s) => path.join(songsDir, `${s.id}.${s.ext}`);
 const songUpload = multer({
   dest: TMP_DIR,
-  limits: { fileSize: 40 * 1024 * 1024, files: 30 },
+  limits: { fileSize: 400 * 1024 * 1024, files: 30 },
   fileFilter: (req, file, cb) => cb(null, path.extname(file.originalname).slice(1).toLowerCase() in SONG_TYPES)
 });
+// Lossless files are made into m4a when they're added (see songToM4a).
+const SONG_SHRINK = new Set(['flac', 'wav']);
 const songOut = (s) => ({ id: s.id, name: s.name, groupId: s.group_id ?? null, group: groupName(s.group_id), version: s.version });
 const songRow = (id) => {
   const s = db.prepare('SELECT * FROM songs WHERE id = ?').get(id);
@@ -1085,21 +1087,40 @@ parent.get('/songs', (req, res) => {
 });
 
 // One or more song files ('songs'), all into one group (groupId, '' for none).
-parent.post('/songs', songUpload.array('songs', 30), (req, res) => {
+parent.post('/songs', songUpload.array('songs', 30), async (req, res) => {
   const files = req.files || [];
+  const made = [];
   try {
     if (!files.length) throw httpError(400, 'Pick a song file (MP3, M4A, OGG, WAV or FLAC)');
     const groupId = groupFrom(req.body) ?? null;
-    const added = db.transaction(() => files.map((f) => {
-      const ext = path.extname(f.originalname).slice(1).toLowerCase();
+    const ready = [];
+    for (const f of files) {
+      let ext = path.extname(f.originalname).slice(1).toLowerCase();
+      let file = f.path;
+      if (SONG_SHRINK.has(ext)) {
+        const started = Date.now();
+        file = `${f.path}.m4a`;
+        made.push({ path: file });
+        try {
+          await songToM4a(f.path, file);
+        } catch {
+          throw httpError(400, `"${songName(f.originalname)}" couldn't be read, so no songs were added`);
+        }
+        logEvent('song made smaller', { from: ext, mb: +(f.size / 1048576).toFixed(1), toMb: +(fs.statSync(file).size / 1048576).toFixed(1), ms: Date.now() - started });
+        ext = 'm4a';
+      }
+      ready.push({ name: songName(f.originalname), ext, file });
+    }
+    const added = db.transaction(() => ready.map((r) => {
       const id = Number(db.prepare('INSERT INTO songs (name, group_id, ext, version) VALUES (?, ?, ?, ?)')
-        .run(songName(f.originalname), groupId, ext, newVersion()).lastInsertRowid);
-      moveFile(f.path, songFile({ id, ext }));
+        .run(r.name, groupId, r.ext, newVersion()).lastInsertRowid);
+      moveFile(r.file, songFile({ id, ext: r.ext }));
       return songOut(songRow(id));
     }))();
     res.status(201).json(added);
   } finally {
     cleanupFiles(files);
+    cleanupFiles(made);
   }
 });
 
@@ -1681,7 +1702,7 @@ app.use((req, res, next) => {
 
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));
 app.use((err, req, res, next) => {
-  if (err instanceof multer.MulterError) return res.status(400).json({ error: err.message });
+  if (err instanceof multer.MulterError) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'That file is too big' : err.message });
   if (!err.status) {
     console.error(err);
     logEvent('server error', { at: `${req.method} ${req.originalUrl.split('?')[0]}`, error: String(err.message || err).slice(0, 200) }, req);

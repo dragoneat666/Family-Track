@@ -500,7 +500,8 @@ kid's pictures from it. Each brush plays a random song from the kid's theme
 (no theme yet: the group of the character they're working on); when that
 group has no songs, a random song from **No group**; with none there either,
 brushing is quiet as before. **＋ Add songs** takes several files at once (MP3, M4A, AAC,
-OGG, WAV or FLAC, up to 40 MB each); the name comes from the file name and
+OGG, WAV or FLAC, up to 400 MB each; FLAC and WAV are made into smaller
+M4A files as they're added); the name comes from the file name and
 can be changed. The song loops if it's shorter than the brush and stops while
 brushing is paused. Songs take turns: each kid hears every song in the group
 before one plays again, and never the same song twice in a row (unless it's

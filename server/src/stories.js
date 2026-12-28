@@ -76,6 +76,13 @@ function run(cmd, args, onLine) {
   });
 }
 
+// A big lossless song (FLAC, WAV) as a 192k stereo AAC m4a: a 4-minute
+// song is about 6 MB instead of 30-60, and plays the same on the tablets.
+export async function songToM4a(source, dest) {
+  await run(FFMPEG, ['-nostdin', '-y', '-v', 'error', '-i', source, '-map', '0:a:0', '-vn',
+    '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-f', 'mp4', dest]);
+}
+
 async function secondsOf(file) {
   const s = Number((await run(FFPROBE, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', file])).out.trim());
   return Number.isFinite(s) ? s : 0;
