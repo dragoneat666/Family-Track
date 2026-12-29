@@ -61,12 +61,12 @@ export default function KidHome({ profile, onBrush, onCharacters, onExercises, o
             {streakText && <span className="streak-chip">{streakText}</span>}
           </button>
 
-          {/* The theme picks the songs they brush to. Pieces are bought and
-              put together on the Backgrounds screen. */}
+          {/* The theme picks the songs they brush to: any group with songs.
+              Pieces are bought and put together on the Backgrounds screen. */}
           <button className="big-action build" onClick={() => setThemes(true)}>
             <span className="big-emoji">🎵</span>
-            <span className="big-label">{state.theme ? `Theme: ${state.theme.name}` : 'Choose a theme'}</span>
-            <span className="small">{state.theme ? 'Tap to change your brushing songs' : 'It picks the songs you brush to'}</span>
+            <span className="big-label">{state.theme ? `Songs: ${state.theme.name}` : 'Pick your songs'}</span>
+            <span className="small">{state.theme ? 'Tap to change your brushing songs' : 'The songs you brush to'}</span>
           </button>
 
           {onCredits && (

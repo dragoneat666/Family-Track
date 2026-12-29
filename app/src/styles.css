@@ -1035,6 +1035,7 @@ input.line-text { font: inherit; padding: 4px 8px; }
 .bg-tile { display: flex; flex-direction: column; gap: 6px; align-items: stretch; padding: 8px; border-radius: 14px; border: 3px solid transparent; background: var(--card, rgba(127, 127, 127, 0.12)); font-weight: 700; }
 .bg-tile .scene-thumb { aspect-ratio: 16 / 10; }
 .bg-tile.active { border-color: var(--c, #3b82f6); }
+.theme-songs-emoji { display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 10; font-size: 3rem; }
 .bg-group { margin: 8px 0 0; }
 .scene-preview { max-width: 520px; }
 .bg-group-card h3 { margin: 0; }

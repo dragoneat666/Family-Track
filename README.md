@@ -494,9 +494,10 @@ pictures in `data/avatars/pictures/<id>/`), so **New parts** keeps them.
 
 Kids Setup → **Songs** has music for brushing, in the same groups as
 backgrounds. Characters go in a group too (**Group** on a character's
-Details). Each kid picks a **theme** from the home screen (**🎵 Choose a
-theme**): the groups that have backgrounds ready, each shown with one of the
-kid's pictures from it. Each brush plays a random song from the kid's theme
+Details). Each kid picks their songs from the home screen (**🎵 Pick your
+songs**, in the code a **theme**): every group that has songs in it, shown
+with one of the kid's pictures from it when the group has backgrounds. Each
+brush plays a random song from the kid's theme
 (no theme yet: the group of the character they're working on); when that
 group has no songs, a random song from **No group**; with none there either,
 brushing is quiet as before. **＋ Add songs** takes several files at once (MP3, M4A, AAC,

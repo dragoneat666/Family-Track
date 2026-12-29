@@ -3,15 +3,16 @@ import { api } from '../api.js';
 import { Sheet } from '../lists/ui.jsx';
 import SceneThumb from './SceneThumb.jsx';
 
-// Picking a theme ("Transformers"): the songs a kid brushes to come from it.
-// The themes are the groups of backgrounds (puzzles) a grown-up made.
+// Picking the songs a kid brushes to ("Transformers"): the groups a grown-up
+// put songs in (Kids Setup -> Songs), each with one of its backgrounds when
+// it has any. (In the code and database it's still the kid's "theme".)
 export default function ThemePicker({ profile, current, onPicked, onClose }) {
   const [themes, setThemes] = useState(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    api.get(`/api/kids/${profile.id}/themes`).then((r) => setThemes(r.themes)).catch((e) => setError(e.message));
+    api.get(`/api/kids/${profile.id}/themes?songs=1`).then((r) => setThemes(r.themes)).catch((e) => setError(e.message));
   }, [profile.id]);
 
   async function pick(id) {
@@ -26,16 +27,17 @@ export default function ThemePicker({ profile, current, onPicked, onClose }) {
   }
 
   return (
-    <Sheet title="🎵 Choose a theme" onClose={onClose} closeLabel="Close" wide>
-      <p>Your theme picks the songs you brush to.</p>
+    <Sheet title="🎵 Brushing songs" onClose={onClose} closeLabel="Close" wide>
+      <p>Pick the songs you brush to.</p>
       {error && <p className="error">{error}</p>}
       {!themes && !error && <div className="spinner" />}
-      {themes && !themes.length && <p className="muted">No themes yet. Ask a grown-up to add some!</p>}
+      {themes && !themes.length && <p className="muted">No songs yet. Ask a grown-up to add some!</p>}
       <div className="bg-grid">
         {themes?.map((t) => (
           <button key={t.id} className={`bg-tile${current?.id === t.id ? ' active' : ''}`} disabled={saving} onClick={() => pick(t.id)}>
-            <SceneThumb character={t.picture} />
+            {t.picture ? <SceneThumb character={t.picture} /> : <span className="char-emoji theme-songs-emoji">🎵</span>}
             <span>{current?.id === t.id ? '✓ ' : ''}{t.name}</span>
+            <small className="muted">{t.songs === 1 ? '1 song' : `${t.songs} songs`}</small>
           </button>
         ))}
       </div>

@@ -351,11 +351,14 @@ app.put('/api/kids/:id/background', (req, res) => {
   res.json({ background: kidBackground(profileRow(row.id)) });
 });
 
-// Themes: the groups that have puzzles (backgrounds) ready. A kid's theme
-// picks the songs they brush to.
-const themeRows = () => db.prepare(`
+// Themes (the kids see "Brushing songs"): the groups that have songs in
+// them, backgrounds or not. A kid's theme picks the songs they brush to.
+// Apps from before 0.1.68 can't show a group with no background (they ask
+// without ?songs=1), so they still get the groups that have backgrounds.
+const themeRows = (bySongs = true) => db.prepare(`
   SELECT g.id, g.name, (SELECT COUNT(*) FROM songs s WHERE s.group_id = g.id) AS songs FROM scene_groups g
-  WHERE EXISTS (SELECT 1 FROM characters c WHERE c.group_id = g.id AND c.kind = 'scene' AND c.status = 'ready')
+  WHERE ${bySongs ? 'EXISTS (SELECT 1 FROM songs s WHERE s.group_id = g.id)'
+    : "EXISTS (SELECT 1 FROM characters c WHERE c.group_id = g.id AND c.kind = 'scene' AND c.status = 'ready')"}
   ORDER BY g.name COLLATE NOCASE`).all();
 function kidTheme(row) {
   const g = row.theme_id && db.prepare('SELECT id, name FROM scene_groups WHERE id = ?').get(row.theme_id);
@@ -363,14 +366,15 @@ function kidTheme(row) {
 }
 
 // Each theme with a picture for it: one of its backgrounds the kid finished,
-// or else the one they've put the most pieces in (as far as they've got).
+// or else the one they've put the most pieces in (as far as they've got);
+// null when the group has no backgrounds.
 app.get('/api/kids/:id/themes', (req, res) => {
   const row = profileRow(Number(req.params.id));
-  const themes = themeRows().map((t) => {
+  const themes = themeRows(req.query.songs === '1').map((t) => {
     const scenes = db.prepare("SELECT * FROM characters WHERE group_id = ? AND kind = 'scene' AND status = 'ready' ORDER BY id").all(t.id)
       .map((c) => kidCharacter(row.id, c));
     const placed = (c) => c.pieces.filter((p) => p.placed).length;
-    const picture = scenes.find((c) => c.complete) || scenes.reduce((a, b) => (placed(b) > placed(a) ? b : a));
+    const picture = scenes.find((c) => c.complete) || scenes.reduce((a, b) => (placed(b) > placed(a) ? b : a), scenes[0]) || null;
     return { ...t, picture };
   });
   res.json({ themes, theme: kidTheme(row) });
@@ -379,7 +383,7 @@ app.get('/api/kids/:id/themes', (req, res) => {
 app.put('/api/kids/:id/theme', (req, res) => {
   const row = profileRow(Number(req.params.id));
   const id = Number(req.body?.themeId);
-  if (!themeRows().some((t) => t.id === id)) throw httpError(400, 'Pick one of the themes');
+  if (![...themeRows(), ...themeRows(false)].some((t) => t.id === id)) throw httpError(400, 'Pick one of the song groups');
   db.prepare('UPDATE profiles SET theme_id = ? WHERE id = ?').run(id, row.id);
   logEvent('theme picked', { kid: row.id, theme: id }, req);
   res.json({ theme: kidTheme(profileRow(row.id)) });
