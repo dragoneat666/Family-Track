@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api.js';
 import { useParentCall } from './useParentCall.js';
+import { MarkNewButton } from '../../news.jsx';
 import { Cover, byLine, lengthText } from '../../sleep/StoriesScreen.jsx';
 
 // Kids Setup -> Stories: the bedtime stories kids pick from. Each one comes
@@ -135,6 +136,7 @@ export default function StoriesTab({ onAuthLost }) {
               {s.status === 'ready' && <button className="btn small" onClick={() => listen(s)} aria-label={playing === s.id ? 'Stop' : 'Listen'}>{playing === s.id ? '■' : '▶'}</button>}
               <button className="btn small" onClick={() => setForm({ id: s.id, name: s.name, author: s.author, narrator: s.narrator })} aria-label="Edit">✏️</button>
               <button className="btn small" onClick={() => setHidden(s, !s.hidden)}>{s.hidden ? '👁️ Show' : '🙈 Hide'}</button>
+              {!s.hidden && s.status === 'ready' && <MarkNewButton kind="story" item={s.id} call={call} />}
               <button className="btn small danger" onClick={() => remove(s)} aria-label="Delete">✕</button>
             </li>
           ))}

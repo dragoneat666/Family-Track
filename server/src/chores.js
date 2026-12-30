@@ -4,6 +4,7 @@ import { httpError, requireAdult } from './auth.js';
 import { today } from './config.js';
 import { weekStart, onWeek, cleanEvery, fromDay } from './weeks.js';
 import { choreChecked, choreUnchecked } from './credits.js';
+import { markNew } from './news.js';
 
 // Chores that earn the kids allowance money. Grown-ups make them: a name,
 // how often (some number of times a week, any day: "Dishes" 3 times; or on
@@ -231,6 +232,7 @@ choresRouter.post('/', (req, res) => {
     const id = db.prepare('INSERT INTO chores (name, times, cents, days, every_weeks, week_of, kids, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .run(c.name, c.times, c.cents, c.days && JSON.stringify(c.days), c.everyWeeks, c.weekOf, JSON.stringify(c.kids), sort).lastInsertRowid;
     saveLinks(id, c.reminderIds);
+    markNew('chore', id);
   })();
   res.status(201).json(overview(req.account));
 });
@@ -243,6 +245,8 @@ choresRouter.put('/:id', (req, res) => {
     db.prepare('UPDATE chores SET name = ?, times = ?, cents = ?, days = ?, every_weeks = ?, week_of = ?, kids = ? WHERE id = ?')
       .run(c.name, c.times, c.cents, c.days && JSON.stringify(c.days), c.everyWeeks, c.weekOf, JSON.stringify(c.kids), was.id);
     saveLinks(was.id, c.reminderIds);
+    // A change kids see (not who usually does it, or its reminders) is news.
+    if (c.name !== was.name || c.cents !== was.cents || c.times !== was.times || c.everyWeeks !== was.every_weeks || (c.days && JSON.stringify(c.days)) !== was.days) markNew('chore', was.id);
     // Questions from a reminder no longer linked go.
     db.prepare(`DELETE FROM chore_asks WHERE chore_id = ? AND (reminder_id IS NULL OR reminder_id NOT IN
       (SELECT reminder_id FROM chore_reminders WHERE chore_id = ?))`).run(was.id, was.id);

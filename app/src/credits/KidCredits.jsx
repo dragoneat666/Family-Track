@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { dayTitle, addDays, todayDay, shortDay } from '../calendar/data.js';
 import { streakLine } from '../brush/credits.js';
 import { num, isBrush, weekLine } from './data.js';
+import { NewMark, useNews, useSeen } from '../news.jsx';
 
 // A kid's Credits page: their credits, and the daily list for a day (today
 // to start; back through earlier days). Brushing ticks itself, a chore
@@ -44,6 +45,8 @@ export default function KidCredits({ profile, onExit, onBrush }) {
 
   const isToday = day === (data?.today || todayDay());
   const items = data?.items || [];
+  const news = useNews(profile);
+  useSeen(news, 'daily', data?.items.map((i) => i.id));
   const counting = items.filter((i) => i.status !== 'skipped');
   const done = counting.filter((i) => i.status === 'done').length;
   const streak = streakLine(data?.streak);
@@ -86,7 +89,7 @@ export default function KidCredits({ profile, onExit, onBrush }) {
             {items.map((i) => (
               <li key={i.id} className={`credits-item ${i.status || 'todo'}`}>
                 <span className="credits-item-emoji">{i.emoji || '⭐'}</span>
-                <span className="credits-item-name">{i.name}{i.time && <span className="credits-item-time">{i.time}</span>}</span>
+                <span className="credits-item-name">{i.name}{news.isNew('daily', i.id) && <NewMark />}{i.time && <span className="credits-item-time">{i.time}</span>}</span>
                 <span className="credits-item-pay">+{num(i.credits)}</span>
                 <span className="credits-item-state">
                   <KidItemState item={i} day={data} isToday={isToday} busy={busy === i.id} onAsk={ask} onBrush={onBrush} />

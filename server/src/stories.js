@@ -9,6 +9,7 @@ import { db } from './db.js';
 import { ASSETS_DIR, TMP_DIR } from './config.js';
 import { httpError, requireAdult } from './auth.js';
 import { logEvent } from './log.js';
+import { markNew } from './news.js';
 
 // Bedtime stories for the kids (app/src/sleep/StoriesScreen.jsx): a grown-up
 // adds each one (Kids Setup -> Stories) from any audio or video file, with
@@ -235,6 +236,7 @@ storiesRouter.post('/', requireAdult, files, async (req, res) => {
         throw e;
       }
     }
+    markNew('story', id);
     logEvent('story added', { story: id, bytes: story.size }, req);
     enqueue(id, story.path);
     handedOff = true;
@@ -251,6 +253,7 @@ storiesRouter.put('/:id', requireAdult, (req, res) => {
   const name = clean(b.name, 80, row.name) || row.name;
   db.prepare('UPDATE stories SET name = ?, author = ?, narrator = ?, hidden = ? WHERE id = ?')
     .run(name, clean(b.author, 80, row.author), clean(b.narrator, 80, row.narrator), b.hidden == null ? row.hidden : b.hidden ? 1 : 0, row.id);
+  if (row.hidden && b.hidden === false) markNew('story', row.id);
   res.json(out(rowOf(row.id)));
 });
 

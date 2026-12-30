@@ -9,11 +9,13 @@ import ThemePicker from '../scenes/ThemePicker.jsx';
 import { usePlayer } from '../sleep/SleepScreen.jsx';
 import { useStory } from '../sleep/StoriesScreen.jsx';
 import { usePictureCount } from '../kids/PicturesScreen.jsx';
+import { NewMark, useNews } from '../news.jsx';
 
 export default function KidHome({ profile, onBrush, onCharacters, onExercises, onChores, onCredits, onAvatar, onWeek, onSleep, onStories, onPictures, onContacts, onSettings }) {
   const sleep = usePlayer();
   const story = useStory();
   const pictureCount = usePictureCount(profile.id);
+  const news = useNews(profile);
   const [state, setState] = useState(null);
   const [themes, setThemes] = useState(false); // the theme picker is open
   const [error, setError] = useState('');
@@ -55,6 +57,7 @@ export default function KidHome({ profile, onBrush, onCharacters, onExercises, o
       {state && (
         <div className="kid-actions">
           <button className="big-action brush" onClick={onBrush}>
+            {news.tile('brush') && <NewMark corner />}
             <span className="big-emoji">🪥</span>
             <span className="big-label">Brush my teeth</span>
             {state.brushedToday && <span className="badge done">Done today ✓</span>}
@@ -64,6 +67,7 @@ export default function KidHome({ profile, onBrush, onCharacters, onExercises, o
           {/* The theme picks the songs they brush to: any group with songs.
               Pieces are bought and put together on the Backgrounds screen. */}
           <button className="big-action build" onClick={() => setThemes(true)}>
+            {news.tile('songs') && <NewMark corner />}
             <span className="big-emoji">🎵</span>
             <span className="big-label">{state.theme ? `Songs: ${state.theme.name}` : 'Pick your songs'}</span>
             <span className="small">{state.theme ? 'Tap to change your brushing songs' : 'The songs you brush to'}</span>
@@ -71,6 +75,7 @@ export default function KidHome({ profile, onBrush, onCharacters, onExercises, o
 
           {onCredits && (
             <button className="big-action credits" onClick={onCredits}>
+              {news.tile('credits') && <NewMark corner />}
               <span className="big-emoji">🪙</span>
               <span className="big-label">Credits</span>
               <span className="small">{creditWord(credits)}</span>
@@ -84,6 +89,7 @@ export default function KidHome({ profile, onBrush, onCharacters, onExercises, o
 
           {onAvatar && state.hasAvatar && (
             <button className="big-action my-avatar" onClick={onAvatar}>
+              {news.tile('avatar') && <NewMark corner />}
               <span className="big-emoji">🧍</span>
               <span className="big-label">My avatar</span>
             </button>
@@ -91,6 +97,7 @@ export default function KidHome({ profile, onBrush, onCharacters, onExercises, o
 
           {onSleep && (
             <button className="big-action sleep" onClick={onSleep}>
+              {news.tile('sleep') && <NewMark corner />}
               <span className="big-emoji">🌙</span>
               <span className="big-label">Sleep sounds</span>
               {sleep.playing && <span className="streak-chip">🔊 Playing</span>}
@@ -99,6 +106,7 @@ export default function KidHome({ profile, onBrush, onCharacters, onExercises, o
 
           {onStories && (
             <button className="big-action stories" onClick={onStories}>
+              {news.tile('stories') && <NewMark corner />}
               <span className="big-emoji">📖</span>
               <span className="big-label">Bedtime stories</span>
               {story.playing && <span className="streak-chip">🔊 Playing</span>}
@@ -116,6 +124,7 @@ export default function KidHome({ profile, onBrush, onCharacters, onExercises, o
 
           {onCharacters && (
             <button className="big-action characters" onClick={onCharacters}>
+              {news.tile('characters') && <NewMark corner />}
               <span className="big-emoji">{puzzlesOnly ? '🖼️' : '⭐'}</span>
               <span className="big-label">{puzzlesOnly ? 'Backgrounds' : 'Characters'}</span>
               {canBuy && <span className="streak-chip">🪙 {creditWord(credits)} to spend</span>}
@@ -124,6 +133,7 @@ export default function KidHome({ profile, onBrush, onCharacters, onExercises, o
 
           {onExercises && (
             <button className="big-action exercise" onClick={onExercises}>
+              {news.tile('exercises') && <NewMark corner />}
               <span className="big-emoji">🏃</span>
               <span className="big-label">Exercises</span>
             </button>
@@ -131,6 +141,7 @@ export default function KidHome({ profile, onBrush, onCharacters, onExercises, o
 
           {onChores && (
             <button className="big-action chores" onClick={onChores}>
+              {news.tile('chores') && <NewMark corner />}
               <span className="big-emoji">🧹</span>
               <span className="big-label">Chores</span>
               {myMoney != null && <span className="small">My money: {money(myMoney)}</span>}
@@ -140,8 +151,8 @@ export default function KidHome({ profile, onBrush, onCharacters, onExercises, o
       )}
       </div>
       {themes && (
-        <ThemePicker profile={profile} current={state?.theme} onClose={() => setThemes(false)}
-          onPicked={(theme) => { setState((s) => ({ ...s, theme })); setThemes(false); }} />
+        <ThemePicker profile={profile} current={state?.theme} news={news} onClose={() => { setThemes(false); news.reload(); }}
+          onPicked={(theme) => { setState((s) => ({ ...s, theme })); setThemes(false); news.reload(); }} />
       )}
     </div>
   );

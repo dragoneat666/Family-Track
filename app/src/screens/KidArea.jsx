@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { notify } from '../notify.js';
 import KidHome from './KidHome.jsx';
 import Brush from './Brush.jsx';
+import BrushStart from './BrushStart.jsx';
 import Build from './Build.jsx';
 import { Characters, CharacterDetail } from './Characters.jsx';
 import Exercises from '../exercises/Exercises.jsx';
@@ -35,8 +36,10 @@ export default function KidArea({ profile, onSettings, top }) {
 
   switch (screen.name) {
     case 'brush':
+      return <BrushStart profile={profile} onExit={home} onStart={(song) => go('brushing', { song })} />;
+    case 'brushing':
       // onExit('characters'): the Backgrounds (or Characters) screen, to spend credits.
-      return <Brush profile={profile} onExit={(to) => (to === 'characters' ? go('characters') : home())} />;
+      return <Brush profile={profile} song={screen.song} onExit={(to) => (to === 'characters' ? go('characters') : home())} />;
     case 'build':
       return (
         <Build

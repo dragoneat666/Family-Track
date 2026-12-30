@@ -4,6 +4,7 @@ import AvatarStage, { builtInActions, partUrl } from '../../avatar/AvatarStage.j
 import { AuthImg, sectionsOf } from '../../avatar/AvatarCreator.jsx';
 import { finishSet, fullLook, hiddenSlots, nodesOf, pick } from '../../avatar/look.js';
 import { num } from '../../credits/data.js';
+import { MarkNewButton } from '../../news.jsx';
 
 // The parts viewer (Kids Setup -> Avatars -> 🧩 Parts): every choice in an
 // avatar's parts set, worn on the avatar when tapped. Grown-ups can rename
@@ -285,6 +286,7 @@ export default function AvatarParts({ avatar, call, error, setError, onData, onC
               {o.hidden
                 ? <button className="btn small primary" onClick={() => edit({ slot: s.id, option: o.id, hidden: false })}>Bring back</button>
                 : !starting && <button className="btn small" onClick={() => edit({ slot: s.id, option: o.id, hidden: true })}>🙈 Hide</button>}
+              {!o.hidden && <MarkNewButton kind="piece" item={`${avatar.id}/${s.id}/${o.id}`} call={call} />}
             </span>
           </>
         )}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api.js';
 import { photoUrl } from '../../recipes/data.js';
 import { useParentCall } from './useParentCall.js';
+import { MarkNewButton } from '../../news.jsx';
 
 // Songs to brush to, by group (the same groups as backgrounds; characters
 // go in them too, on each character's Details). A brush plays a random song
@@ -145,6 +146,7 @@ function SongRow({ song: s, groups, call, reload, playing, onPlay }) {
         <option value="">No group</option>
         {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
       </select>
+      <MarkNewButton kind="song" item={s.id} call={call} />
       <button className="btn small danger" onClick={remove} aria-label="Delete">✕</button>
     </li>
   );

@@ -4,6 +4,7 @@ import { httpError, requireAdult } from './auth.js';
 import { today } from './config.js';
 import { logEvent } from './log.js';
 import { fromDay, dayKey } from './weeks.js';
+import { markNew } from './news.js';
 
 // Credits: what the kids earn and spend.
 //
@@ -358,6 +359,9 @@ export function todayProgress(profileId) {
   };
 }
 
+// The ids of what's on a kid's list today (for the "New" marks).
+export const todayItemIds = (profileId) => itemsFor(kidRow(profileId), today()).map((i) => i.id);
+
 function screenData(kid, day) {
   const s = getSettings();
   return {
@@ -496,8 +500,9 @@ creditsRouter.get('/items', requireAdult, (req, res) => res.json(listData()));
 creditsRouter.post('/items', requireAdult, (req, res) => {
   const i = cleanItem(req.body || {});
   const sort = db.prepare('SELECT COALESCE(MAX(sort), 0) + 1 AS n FROM daily_items').get().n;
-  db.prepare('INSERT INTO daily_items (name, emoji, kind, credits, time_label, days, kids, sort, created_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(i.name, i.emoji, i.kind, i.credits, i.time, i.days && JSON.stringify(i.days), i.kids && JSON.stringify(i.kids), sort, today());
+  const id = db.prepare('INSERT INTO daily_items (name, emoji, kind, credits, time_label, days, kids, sort, created_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(i.name, i.emoji, i.kind, i.credits, i.time, i.days && JSON.stringify(i.days), i.kids && JSON.stringify(i.kids), sort, today()).lastInsertRowid;
+  markNew('daily', id);
   res.status(201).json(listData());
 });
 
@@ -514,6 +519,8 @@ creditsRouter.put('/items/:id', requireAdult, (req, res) => {
   const i = cleanItem(req.body || {}, was);
   db.prepare('UPDATE daily_items SET name = ?, emoji = ?, kind = ?, credits = ?, time_label = ?, days = ?, kids = ? WHERE id = ?')
     .run(i.name, i.emoji, i.kind, i.credits, i.time, i.days && JSON.stringify(i.days), i.kids && JSON.stringify(i.kids), was.id);
+  // A change kids see is news.
+  if (['name', 'credits', 'time', 'days', 'kids'].some((k) => JSON.stringify(i[k]) !== JSON.stringify(was[k]))) markNew('daily', was.id);
   res.json(listData());
 });
 

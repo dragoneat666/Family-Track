@@ -7,6 +7,7 @@ import { db } from './db.js';
 import { ASSETS_DIR, TMP_DIR } from './config.js';
 import { httpError, requireAdult } from './auth.js';
 import { logEvent } from './log.js';
+import { markNew } from './news.js';
 import { BUILTIN, SYNTH_VERSION, RATE, checkWav } from './sleepSynth.js';
 
 // Sleep sounds for the kids (app/src/sleep): the ones the app makes itself
@@ -131,6 +132,7 @@ sleepRouter.post('/', requireAdult, upload.single('sound'), (req, res) => {
       .run(cleanName(req.body.name, 'My sound'), cleanEmoji(req.body.emoji, '🎵'), sort, Date.now(), buf.length).lastInsertRowid);
     fs.mkdirSync(dir, { recursive: true });
     fs.copyFileSync(f.path, ownFile({ id }));
+    markNew('sleep', id);
     logEvent('sleep sound added', { sound: id, bytes: buf.length }, req);
     res.status(201).json(out(rowOf(id)));
   } finally {
@@ -143,6 +145,7 @@ sleepRouter.put('/:id', requireAdult, (req, res) => {
   const b = req.body || {};
   db.prepare('UPDATE sleep_sounds SET name = ?, emoji = ?, hidden = ? WHERE id = ?')
     .run(cleanName(b.name, row.name), cleanEmoji(b.emoji, row.emoji), b.hidden == null ? row.hidden : b.hidden ? 1 : 0, row.id);
+  if (row.hidden && b.hidden === false) markNew('sleep', row.id);
   res.json(out(rowOf(row.id)));
 });
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api.js';
 import { useParentCall } from './useParentCall.js';
+import { MarkNewButton } from '../../news.jsx';
 import SceneThumb from '../../scenes/SceneThumb.jsx';
 
 // Backgrounds: picture puzzles the kids put together (bought a piece at a time with credits),
@@ -265,6 +266,7 @@ function BackgroundPage({ background: c, groups, call, upload, setError, reload,
           <input type="file" accept="image/*" ref={picture} />
           <button className="btn" onClick={newPicture}>Use this picture</button>
         </div>
+        <div className="row"><MarkNewButton kind="character" item={c.id} call={call} /><span className="muted small">Show the New mark on it to the kids again.</span></div>
         <div className="row"><button className="btn danger" onClick={remove}>Delete {c.name}</button></div>
       </div>
     </div>

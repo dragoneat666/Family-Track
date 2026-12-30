@@ -368,6 +368,12 @@ puzzle pieces); they can only save a look with pieces that are theirs.
 Colors are free. What a kid owns is kept per avatar, and a piece they have
 (bought, or worn while it was free) stays theirs if its price changes.
 
+**⭐ Presets** (on the Avatar screen, and **Save as preset** in Make it mine)
+keep the avatar as it's dressed now under a name, with a picture the app takes
+of it. Tapping a preset puts it back on: the avatar and its look. A piece that
+isn't theirs any more is left off, and it says which. Each kid has their own,
+up to 30, and can rename and delete them.
+
 A parts set is a zip of a folder holding `parts.json` and its pictures
 (made in the avatar design work for each base avatar). Add it with the
 avatar (**Parts (.zip)** next to the .vrm) or later with **Add parts** /
@@ -490,6 +496,15 @@ group, a **🎨 Colors** tab and **🙈 Hidden pieces**. Grown-ups can:
 These changes are kept apart from the parts set (`avatars.parts_edits`,
 pictures in `data/avatars/pictures/<id>/`), so **New parts** keeps them.
 
+### Before a brush
+
+**🪥 Brush my teeth** first opens a screen with the song that's up next and the
+kid's avatar (with its preset's name). **Change** by the song lists every song
+by group, the kid's own group first, to pick one for this brush; **Change** by
+the avatar opens their presets. The camera and the countdown only begin with
+**▶ Start brushing**. A song counts as having had its turn once the brush
+starts with it.
+
 ### Songs to brush to
 
 Kids Setup → **Songs** has music for brushing, in the same groups as
@@ -563,6 +578,22 @@ their home screen (the button shows up once there's one), newest first, with
 a "new" badge until they've opened the album. A picture opens full screen;
 swipe or use the arrows for the next one, swipe down to close. Kids can only
 look; captions can be changed and pictures deleted from Kids Setup.
+
+### "New" marks
+
+Something a grown-up added shows a yellow **New** to each kid until they've had
+it in front of them: on the button that leads to it (home screen, then the tab
+or Change button inside) and on the thing itself. It covers songs, backgrounds
+and characters, stories, sleep sounds, avatars, avatar pieces and moves,
+exercises, chores and the daily list. Opening the screen that shows it clears
+it for next time, and nothing stays new longer than 30 days. Hidden things
+aren't new until they're shown. A parts zip marks only the pieces that weren't
+in the old one, and only for kids using that avatar.
+
+A change to a chore, a daily-list item or an exercise that kids can see marks
+it again by itself. For anything else that changed, **✨** next to a song,
+story, sleep sound, background or avatar piece marks it new by hand. Contacts,
+the calendar, reminders and meals have no marks (Pictures has its own count).
 
 ### Each character's page
 

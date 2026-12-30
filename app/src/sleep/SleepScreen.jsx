@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, isNative } from '../api.js';
 import { play, stop, playerState, onPlayerState, soundKey, battery } from './player.js';
+import { NewMark, useNews, useSeen } from '../news.jsx';
 
 // A kid's sleep sounds: pick up to MAX sounds (waves, rain, a fan, …), set
 // each one's volume, pick when it turns off (it fades out over the last
@@ -51,6 +52,9 @@ export default function SleepScreen({ profile, onExit }) {
       document.removeEventListener('visibilitychange', back);
     };
   }, []);
+
+  const news = useNews(profile);
+  useSeen(news, 'sleep', sounds?.map((s) => s.id));
 
   const byId = new Map((sounds || []).map((s) => [s.id, s]));
   // Sounds that are gone (deleted or hidden) drop out of the mix.
@@ -136,6 +140,7 @@ export default function SleepScreen({ profile, onExit }) {
                   <span className="sleep-emoji">{s.emoji}</span>
                   <span>{s.name}</span>
                   {on && <span className="sleep-check">✓</span>}
+                  {news.isNew('sleep', s.id) && <NewMark corner />}
                 </button>
               );
             })}

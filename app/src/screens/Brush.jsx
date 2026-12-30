@@ -14,7 +14,8 @@ import AvatarStage from '../avatar/AvatarStage.jsx';
 // playing. The kid's avatar stands between the camera and the timer (a
 // little in front of both), going from one move to the next. In test mode
 // (from the parent area) nothing is saved and the tracking numbers are
-// always shown.
+// always shown. Kids come here from the screen before (BrushStart), with the
+// song they start with.
 
 // The main time is split evenly over these, in this order (30 s each with
 // the usual 2 minutes), then the fronts.
@@ -34,7 +35,7 @@ const GRACE_MS = 900; // a short stop doesn't pause right away
 const AVATAR_OPTIONS = { actionGap: [1, 2.5], fitWidth: 0.6, maxFps: 30, maxPixelRatio: 1 };
 const MAX_LOG = 8000; // tracker checks kept for the brush's numbers log
 
-export default function Brush({ profile, testMode = false, onExit }) {
+export default function Brush({ profile, song: picked, testMode = false, onExit }) {
   const videoRef = useRef(null);
   const overlayRef = useRef(null);
   const statusRef = useRef({ faceVisible: false, brushing: false });
@@ -86,7 +87,7 @@ export default function Brush({ profile, testMode = false, onExit }) {
     let timer = null;
 
     // The song loads alongside the camera, and plays while brushing counts.
-    brushSong(profile).then((song) => {
+    brushSong(profile, picked).then((song) => {
       if (cancelled || !song) return;
       songRef.current = song;
       setSongName(song.name);

@@ -3,6 +3,7 @@ import { api } from '../../api.js';
 import { photoUrl } from '../../recipes/data.js';
 import { useParentCall } from './useParentCall.js';
 import { makeLoop, MAX_SECONDS } from '../../sleep/makeLoop.js';
+import { MarkNewButton } from '../../news.jsx';
 
 // Kids Setup -> Sleep sounds: the sounds kids pick from to fall asleep to.
 // The built-in ones (made by the app) can be renamed and hidden; your own
@@ -84,7 +85,7 @@ export default function SleepSoundsTab({ onAuthLost }) {
       {sounds && (
         <ul className="line-list">
           {sounds.map((s) => (
-            <SoundRow key={s.id} s={s} playing={playing === s.id} onListen={() => listen(s)} onSave={(b) => save(s, b)} onDelete={() => remove(s)} />
+            <SoundRow key={s.id} s={s} call={call} playing={playing === s.id} onListen={() => listen(s)} onSave={(b) => save(s, b)} onDelete={() => remove(s)} />
           ))}
         </ul>
       )}
@@ -117,7 +118,7 @@ export default function SleepSoundsTab({ onAuthLost }) {
   );
 }
 
-function SoundRow({ s, playing, onListen, onSave, onDelete }) {
+function SoundRow({ s, call, playing, onListen, onSave, onDelete }) {
   const [name, setName] = useState(null); // while renaming
   return (
     <li className={`row wrap${s.hidden ? ' muted' : ''}`}>
@@ -135,6 +136,7 @@ function SoundRow({ s, playing, onListen, onSave, onDelete }) {
       <button className="btn small" onClick={onListen} aria-label={playing ? 'Stop' : 'Listen'}>{playing ? '■' : '▶'}</button>
       <button className="btn small" onMouseDown={(e) => e.preventDefault()} onClick={() => setName(name === null ? s.name : null)} aria-label="Rename">✏️</button>
       <button className="btn small" onClick={() => onSave({ hidden: !s.hidden })}>{s.hidden ? '👁️ Show' : '🙈 Hide'}</button>
+      {!s.hidden && <MarkNewButton kind="sleep" item={s.id} call={call} />}
       {!s.builtin && <button className="btn small danger" onClick={onDelete} aria-label="Delete">✕</button>}
     </li>
   );

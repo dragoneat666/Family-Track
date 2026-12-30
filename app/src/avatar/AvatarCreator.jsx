@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import AvatarStage, { partUrl } from './AvatarStage.jsx';
 import { finishSet, fullLook, hiddenSlots, pick, shownSlots, tabPiece } from './look.js';
 import { num } from '../credits/data.js';
+import { NewMark, useSeen } from '../news.jsx';
 
 // "Make it mine": a kid trying on colors, hairstyles, eye and eyebrow
 // styles, a mouth and clothes for their avatar, from its parts set. The
@@ -19,9 +20,12 @@ import { num } from '../credits/data.js';
 // dots, and with samePrice it's one piece with one price. A choice a worn
 // piece swaps (the sword at the hip under the Minecraft chest, which shows
 // it in the hand) can't be picked then, and comes back when it's off.
+// New pieces (news, from useNews) have a mark, and so do the tabs with some
+// the kid hasn't opened yet. "Save as preset" saves the look and then asks
+// what to call it (onSave(look, true)).
 const NO_MOVES = [];
 
-export default function AvatarCreator({ avatar, look, backdrop, owned, credits, onBuy, onSave, onClose }) {
+export default function AvatarCreator({ avatar, look, backdrop, owned, credits, news, onBuy, onSave, onClose }) {
   const parts = avatar.parts;
   const [draft, setDraft] = useState(() => fullLook(parts, look));
   const sections = sectionsOf(parts);
@@ -35,6 +39,13 @@ export default function AvatarCreator({ avatar, look, backdrop, owned, credits, 
   // What the avatar wearing the draft can't show (AvatarLook.covered()).
   const [covered, setCovered] = useState({});
   const mine = (s, o) => !o.price || !owned || (owned[s.id] || []).includes(o.id);
+  const isNew = (s, o) => !o.hidden && news.isNew('piece', `${avatar.id}/${s.id}/${o.id}`);
+  const [opened, setOpened] = useState(() => new Set()); // the tabs they've been on
+  useEffect(() => { setOpened((o) => new Set(o).add(section?.key)); }, [section?.key]);
+  useSeen(news, 'piece', section?.slot?.options.filter((o) => !o.hidden).map((o) => `${avatar.id}/${section.slot.id}/${o.id}`));
+  // The first new piece on a tab is brought into view (the row can be long).
+  const firstNew = useRef(null);
+  useEffect(() => { firstNew.current?.scrollIntoView({ inline: 'center', block: 'nearest' }); }, [section?.key, news.loaded]);
   // What kids call a piece: a samePrice set's name (the Flame sword), else its own.
   const nameOf = (o) => { const f = o.finish && finishSet(parts, o.finish); return f?.samePrice ? f.label : o.label; };
   // The pieces it's wearing that the kid hasn't bought yet.
@@ -72,14 +83,14 @@ export default function AvatarCreator({ avatar, look, backdrop, owned, credits, 
     for (const o of visible) {
       const set = o.finish && finishSet(parts, o.finish);
       if (!set) {
-        tiles.push({ key: o.id, o, label: o.label, active: !underHere && draft.slots[s.id] === o.id, price: mine(s, o) ? 0 : o.price });
+        tiles.push({ key: o.id, o, label: o.label, active: !underHere && draft.slots[s.id] === o.id, price: mine(s, o) ? 0 : o.price, fresh: isNew(s, o) });
       } else if (!done.has(set.id)) {
         done.add(set.id);
         const opts = visible.filter((x) => x.finish === set.id);
         const worn = opts.find((x) => x.id === draft.slots[s.id]);
         const shown = worn || opts.find((x) => mine(s, x)) || opts[0];
         const free = opts.some((x) => mine(s, x));
-        tiles.push({ key: `f-${set.id}`, o: shown, label: set.label, active: !underHere && !!worn, price: free ? 0 : Math.min(...opts.map((x) => x.price)) });
+        tiles.push({ key: `f-${set.id}`, o: shown, label: set.label, active: !underHere && !!worn, price: free ? 0 : Math.min(...opts.map((x) => x.price)), fresh: opts.some((x) => isNew(s, x)) });
       }
     }
   }
@@ -97,7 +108,7 @@ export default function AvatarCreator({ avatar, look, backdrop, owned, credits, 
   }
   const swappedHere = s && swapped[s.id];
 
-  async function save() {
+  async function save(asPreset) {
     if (locked.length) {
       setError(`Buy the 🔒 ${locked.map((l) => nameOf(l.o)).join(' and the ')} first, or pick ${locked.length === 1 ? 'another one' : 'other ones'}.`);
       return;
@@ -105,7 +116,7 @@ export default function AvatarCreator({ avatar, look, backdrop, owned, credits, 
     setSaving(true);
     setError('');
     try {
-      await onSave(draft);
+      await onSave(draft, asPreset);
     } catch (e) {
       setError(e.message);
       setSaving(false);
@@ -124,7 +135,8 @@ export default function AvatarCreator({ avatar, look, backdrop, owned, credits, 
         <div className="build-title grow">✏️ Make it mine</div>
         {owned && credits != null && <span className="creator-credits" title="Your credits">🪙 {num(credits)}</span>}
         <button className="btn" title="Start again" onClick={() => setDraft(fullLook(parts, {}))}>↺<span className="btn-words"> Start again</span></button>
-        <button className="btn primary" onClick={save} disabled={saving || !changed}>{saving ? 'Saving…' : 'Save'}</button>
+        <button className="btn" title="Save as a preset" onClick={() => save(true)} disabled={saving}>⭐<span className="btn-words"> Save as preset</span></button>
+        <button className="btn primary" onClick={() => save(false)} disabled={saving || !changed}>{saving ? 'Saving…' : 'Save'}</button>
       </header>
       {error && <p className="error">{error}</p>}
       {/* No added moves here: the built-in standing about keeps its hands away from its face. */}
@@ -133,17 +145,18 @@ export default function AvatarCreator({ avatar, look, backdrop, owned, credits, 
       <div className="creator-panel">
         <div className="creator-tabs">
           {sections.map((s) => (
-            <button key={s.key} className={`btn${s.key === section?.key ? ' primary' : ''}`} onClick={() => setAt(s.key)}>{s.label}</button>
+            <button key={s.key} className={`btn${s.key === section?.key ? ' primary' : ''}`} onClick={() => setAt(s.key)}>{s.label}{!opened.has(s.key) && s.slot?.options.some((o) => isNew(s.slot, o)) && <NewMark />}</button>
           ))}
         </div>
         {s && (
           <div className="creator-options">
-            {tiles.map(({ key, o, label, active, price }) => (
-              <button key={key} className={`creator-option${active ? ' active' : ''}`}
+            {tiles.map(({ key, o, label, active, price, fresh }, i) => (
+              <button key={key} ref={fresh && i === tiles.findIndex((t) => t.fresh) ? firstNew : undefined} className={`creator-option${active ? ' active' : ''}`}
                 onClick={() => { if (!active) setSlot(s.id, o.id); }}>
                 {o.thumb ? <AuthImg src={partUrl(avatar, o.thumb)} alt="" /> : <span className="creator-noimg">{label[0]}</span>}
                 <span>{label}</span>
                 {price > 0 && <span className="creator-price">🔒 {num(price)}</span>}
+                {fresh && <NewMark corner />}
               </button>
             ))}
           </div>
@@ -162,7 +175,7 @@ export default function AvatarCreator({ avatar, look, backdrop, owned, credits, 
               return (
                 <button key={o.id} className={`btn small${draft.slots[s.id] === o.id ? ' primary' : ''}`} disabled={!!no}
                   title={no ? `Not with the ${no}` : undefined} onClick={() => setSlot(s.id, o.id)}>
-                  {mine(s, o) ? '' : '🔒 '}{f?.label || o.label}{no ? <span className="small"> · not with the {no}</span> : null}
+                  {mine(s, o) ? '' : '🔒 '}{f?.label || o.label}{no ? <span className="small"> · not with the {no}</span> : null}{isNew(s, o) && <NewMark />}
                 </button>
               );
             })}
@@ -177,6 +190,7 @@ export default function AvatarCreator({ avatar, look, backdrop, owned, credits, 
                 <button key={o.id} className={`creator-finish${draft.slots[s.id] === o.id ? ' active' : ''}`} onClick={() => setSlot(s.id, o.id)}>
                   <span className="creator-swatch" style={{ background: f?.swatch || '#cccccc' }}>{mine(s, o) ? '' : '🔒'}</span>
                   <span>{f?.label || o.label}</span>
+                  {isNew(s, o) && <NewMark />}
                 </button>
               );
             })}

@@ -6,6 +6,7 @@ import { groupScenes } from '../scenes/BackgroundPicker.jsx';
 import { wallpaper } from '../scenes/wallpaper.js';
 import { Sheet } from '../lists/ui.jsx';
 import { creditWord } from '../brush/credits.js';
+import { NewMark, useNews, useSeen } from '../news.jsx';
 
 // The kids' Characters screen: every character, how far along they are on
 // each, and spending credits on pieces of any of them.
@@ -67,6 +68,8 @@ export function Characters({ profile, onExit, onOpen }) {
       setPuzzlesOnly(r.buildCharacters === false);
     }).catch((e) => setError(e.message));
   }, [profile.id]);
+  const news = useNews(profile);
+  useSeen(news, 'character', list?.map((c) => c.id));
   const thing = puzzlesOnly ? 'background' : 'character or background';
 
   return (
@@ -81,13 +84,13 @@ export function Characters({ profile, onExit, onOpen }) {
       {credits != null && credits < price && <p className="muted">🪙 You have {creditWord(credits)}. A piece is {creditWord(price)}: brush your teeth and do your daily list to earn more.</p>}
       {list?.length === 0 && <p className="muted">No {puzzlesOnly ? 'backgrounds' : 'characters'} yet. Ask a grown-up to add some!</p>}
       <div className="char-grid">
-        {list?.filter((c) => c.kind !== 'scene').map((c) => <Tile key={c.id} c={c} onOpen={onOpen} />)}
+        {list?.filter((c) => c.kind !== 'scene').map((c) => <Tile key={c.id} c={c} fresh={news.isNew('character', c.id)} onOpen={onOpen} />)}
       </div>
       {groupScenes(list?.filter((c) => c.kind === 'scene') || []).map(([name, scenes], i) => (
         <section key={name} className="char-section">
           <h2>{i === 0 && !puzzlesOnly ? '🖼️ Backgrounds: ' : ''}{name}</h2>
           <div className="char-grid">
-            {scenes.map((c) => <Tile key={c.id} c={c} onOpen={onOpen} />)}
+            {scenes.map((c) => <Tile key={c.id} c={c} fresh={news.isNew('character', c.id)} onOpen={onOpen} />)}
           </div>
         </section>
       ))}
@@ -95,10 +98,11 @@ export function Characters({ profile, onExit, onOpen }) {
   );
 }
 
-function Tile({ c, onOpen }) {
+function Tile({ c, fresh, onOpen }) {
   const { placed, total } = counts(c);
   return (
     <button className={`char-tile${c.active && c.kind !== 'scene' ? ' active' : ''}${c.complete ? ' done' : ''}${c.kind === 'scene' ? ' scene' : ''}`} onClick={() => onOpen(c.id)}>
+      {fresh && <NewMark corner />}
       <Picture character={c} />
       <span className="char-name">{kindOf(c).emoji} {c.name}</span>
       {!c.complete && placed > 0 && <span className="progress"><i style={{ width: `${(placed / Math.max(1, total)) * 100}%` }} /></span>}

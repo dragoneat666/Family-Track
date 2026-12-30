@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { NewMark, useNews, useSeen } from '../news.jsx';
 import { api } from '../api.js';
 import { photoUrl } from '../recipes/data.js';
 import {
@@ -69,6 +70,8 @@ export default function StoriesScreen({ profile, onExit }) {
     }).catch(() => { /* no server: the kept list */ });
   }, []);
 
+  const news = useNews(profile);
+  useSeen(news, 'story', stories?.map((s) => s.id));
   const current = stories?.find((s) => storyKey(s) === player.key) || null;
 
   if (dark) {
@@ -99,6 +102,7 @@ export default function StoriesScreen({ profile, onExit }) {
               <span className="story-name">{s.name}</span>
               <span className="story-sub">{s.author || lengthText(s.seconds)}</span>
               {current?.id === s.id && <span className="sleep-check">{player.playing ? '🔊' : '⏸'}</span>}
+              {news.isNew('story', s.id) && <NewMark corner />}
             </button>
           ))}
         </div>

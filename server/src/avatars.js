@@ -1,5 +1,6 @@
 import express from 'express';
 import multer from 'multer';
+import sharp from 'sharp';
 import fs from 'node:fs';
 import path from 'node:path';
 import { db, getSettings } from './db.js';
@@ -9,6 +10,7 @@ import { DATA_DIR, TMP_DIR } from './config.js';
 import { processMotion, glbAnimations, niceName, cleanObjectName, characterDir } from './assets.js';
 import { readZip } from './zip.js';
 import { logEvent } from './log.js';
+import { markNew } from './news.js';
 
 // Avatars: each kid's own character, a VRM model made in VRoid Studio
 // (grown-ups add them in Kids Setup -> Avatars; kids pick one on their Avatar
@@ -27,7 +29,11 @@ import { logEvent } from './log.js';
 // pictures (the parts viewer); those changes are kept apart from the parts
 // set (parts_edits), so a new parts zip keeps them.
 //
+// A kid can keep avatars as presets: an avatar in a look, with a name and a
+// picture the app took of it, to put on again later (avatar_presets).
+//
 // Files: data/avatars/<id>.vrm, data/avatars/parts/<id>/…,
+// data/avatars/presets/<id>.webp (a preset's picture),
 // data/avatars/pictures/<id>/<slot>--<option>-<time>.png (pictures the app
 // took) and data/avatars/moves/<id>.glb|.vrma. URLs carry ?v=<version> so a
 // replaced file gets a new URL.
@@ -36,6 +42,8 @@ const DIR = path.join(DATA_DIR, 'avatars');
 const MOVES = path.join(DIR, 'moves');
 const PARTS = path.join(DIR, 'parts');
 const PICTURES = path.join(DIR, 'pictures');
+const PRESETS = path.join(DIR, 'presets');
+const MAX_PRESETS = 30; // a kid's
 const APP_PICTURES = 'app-pictures/'; // where a taken picture's path starts in the parts set
 const KINDS = ['idle', 'action', 'dance'];
 const avatarFile = (id) => path.join(DIR, `${id}.vrm`);
@@ -131,7 +139,46 @@ function listing(kidId) {
     }
     credits = creditsOf(kidId);
   }
-  return { avatars: avatars.map(toAvatar), moves: allMoves().map(toMove), chosen: chosenFor(kidId, avatars), looks, owned, credits, makeItMine: getSettings().makeItMine };
+  const chosen = chosenFor(kidId, avatars);
+  return {
+    avatars: avatars.map(toAvatar), moves: allMoves().map(toMove), chosen, looks, owned, credits, makeItMine: getSettings().makeItMine,
+    ...(kidId != null ? presetsFor(kidId, avatars.find((a) => a.id === chosen), looks[chosen]) : {})
+  };
+}
+
+// A kid's presets, and which of them they're wearing now (preset: its id,
+// or null when their avatar isn't one they kept).
+function presetsFor(kidId, avatar, look) {
+  const rows = db.prepare('SELECT * FROM avatar_presets WHERE profile_id = ? ORDER BY id').all(kidId);
+  const parts = avatar && rows.length ? partsOf(avatar) : null;
+  const now = avatar && wholeLook(parts, look);
+  return {
+    presets: rows.map((r) => ({ id: r.id, name: r.name, avatarId: r.avatar_id, picture: r.picture ? `/api/avatars/presets/${r.id}/picture?v=${r.picture}` : null })),
+    preset: rows.find((r) => r.avatar_id === avatar?.id && wholeLook(parts, JSON.parse(r.look)) === now)?.id ?? null
+  };
+}
+
+// A look with everything not picked filled in, as text, to compare looks.
+function wholeLook(parts, look) {
+  const { colors, slots } = cleanLook(parts, look);
+  for (const c of parts?.colors || []) if (!c.byOption) colors[c.id] ??= c.default;
+  for (const s of parts?.slots || []) slots[s.id] ??= s.default;
+  const sorted = (o) => Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1));
+  return JSON.stringify([sorted(colors), sorted(slots)]);
+}
+
+// What could be new to a kid here (see news.js): the avatars, the moves with
+// a button, and their own avatar's pieces ('<avatar>/<slot>/<option>') while
+// they can change it.
+export function kidAvatarThings(kidId) {
+  const avatars = allAvatars();
+  const mine = avatars.find((a) => a.id === chosenFor(kidId, avatars));
+  const parts = mine && getSettings().makeItMine ? partsOf(mine) : null;
+  return {
+    avatars: avatars.map((a) => String(a.id)),
+    moves: allMoves().filter((m) => m.kind !== 'idle').map((m) => String(m.id)),
+    pieces: (parts?.slots || []).flatMap((s) => s.options.filter((o) => !o.hidden).map((o) => `${mine.id}/${s.id}/${o.id}`))
+  };
 }
 
 // Whether a kid has a piece: it's free (no price, or the starting choice)
@@ -435,7 +482,14 @@ function saveParts(avatarId, zipFile) {
   fs.mkdirSync(tmp, { recursive: true });
   fs.rmSync(dir, { recursive: true, force: true });
   fs.renameSync(tmp, dir);
+  const before = avatarRow(avatarId).parts;
   db.prepare('UPDATE avatars SET parts = ?, parts_version = MAX(parts_version + 1, ?) WHERE id = ?').run(JSON.stringify(parts), now(), avatarId);
+  // New to the kids: the pieces it didn't have before (its first parts set:
+  // the avatar itself, not every piece of it).
+  if (before) {
+    const had = new Set(JSON.parse(before).slots.flatMap((s) => s.options.map((o) => `${s.id}/${o.id}`)));
+    markNew('piece', parts.slots.flatMap((s) => s.options.map((o) => `${s.id}/${o.id}`)).filter((k) => !had.has(k)).map((k) => `${avatarId}/${k}`));
+  } else markNew('avatar', avatarId);
   const missing = missingMaterials(avatarId, parts);
   return [...leftOut(raw), ...(missing.length ? [`This avatar has no part named ${missing.join(', ')}: those choices won’t change anything.`] : [])];
 }
@@ -651,6 +705,104 @@ avatarsRouter.put('/kid/:kid', (req, res) => {
   res.json(listing(kid.id));
 });
 
+// ---------- presets ----------
+
+// Whose presets: a kid's own, or a grown-up for them.
+function presetKid(req) {
+  const kid = kidRow(req.params.kid);
+  if (!req.account.is_parent && req.account.id !== kid.id) throw httpError(403, "That's someone else's");
+  if (!req.account.is_parent && !getSettings().makeItMine) throw httpError(403, 'Not yet: ask a grown-up');
+  return kid;
+}
+const presetRow = (kid, id) => db.prepare('SELECT * FROM avatar_presets WHERE id = ? AND profile_id = ?').get(Number(id), kid.id)
+  || (() => { throw httpError(404, 'That one is gone'); })();
+const presetFile = (id) => path.join(PRESETS, `${id}.webp`);
+const presetName = (v) => text(v, 30) || (() => { throw httpError(400, 'Give it a name'); })();
+const presetNamed = (kid, name) => db.prepare('SELECT * FROM avatar_presets WHERE profile_id = ? AND name = ? COLLATE NOCASE').get(kid.id, name);
+
+// A kid's account is going: so do their presets' pictures.
+export function dropPresets(kidId) {
+  for (const p of db.prepare('SELECT id FROM avatar_presets WHERE profile_id = ?').all(kidId)) fs.rmSync(presetFile(p.id), { force: true });
+}
+
+avatarsRouter.get('/presets/:id/picture', (req, res) => sendFile(res, presetFile(Number(req.params.id)), 'image/webp'));
+
+// Keep the avatar as they're wearing it now: name, and 'picture' (a PNG the
+// app took of it, optional). With replace, one of the same name is changed to
+// this; without, that's a 409 (so the app can ask).
+avatarsRouter.post('/kid/:kid/presets', upload.single('picture'), async (req, res) => {
+  const f = req.file;
+  try {
+    const kid = presetKid(req);
+    const name = presetName(req.body?.name);
+    const avatarId = chosenFor(kid.id);
+    if (avatarId == null) throw httpError(400, 'There’s no avatar to keep yet');
+    const look = db.prepare('SELECT look FROM avatar_looks WHERE profile_id = ? AND avatar_id = ?').get(kid.id, avatarId)?.look || '{"colors":{},"slots":{}}';
+    const same = presetNamed(kid, name);
+    if (same && req.body?.replace !== '1') throw httpError(409, `You already have one called ${same.name}`);
+    if (!same && db.prepare('SELECT COUNT(*) AS n FROM avatar_presets WHERE profile_id = ?').get(kid.id).n >= MAX_PRESETS) {
+      throw httpError(400, `You have ${MAX_PRESETS} already: delete one first`);
+    }
+    // A picture that can't be read is left out: the preset matters more.
+    const picture = f ? await sharp(f.path, { limitInputPixels: 20e6 }).resize(512, 512, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 85 }).toBuffer().catch(() => null) : null;
+    const version = picture ? now() : 0;
+    const id = same?.id ?? Number(db.prepare('INSERT INTO avatar_presets (profile_id, avatar_id, name, look) VALUES (?, ?, ?, ?)').run(kid.id, avatarId, name, look).lastInsertRowid);
+    fs.rmSync(presetFile(id), { force: true });
+    if (picture) {
+      fs.mkdirSync(PRESETS, { recursive: true });
+      fs.writeFileSync(presetFile(id), picture);
+    }
+    db.prepare('UPDATE avatar_presets SET avatar_id = ?, name = ?, look = ?, picture = ? WHERE id = ?').run(avatarId, name, look, version, id);
+    logEvent('avatar preset saved', { kid: kid.id, preset: id, avatar: avatarId, picture: !!picture }, req);
+    res.status(201).json(listing(kid.id));
+  } finally {
+    drop(f);
+  }
+});
+
+avatarsRouter.put('/kid/:kid/presets/:id', (req, res) => {
+  const kid = presetKid(req);
+  const p = presetRow(kid, req.params.id);
+  const name = presetName(req.body?.name);
+  const same = presetNamed(kid, name);
+  if (same && same.id !== p.id) throw httpError(409, `You already have one called ${same.name}`);
+  db.prepare('UPDATE avatar_presets SET name = ? WHERE id = ?').run(name, p.id);
+  res.json(listing(kid.id));
+});
+
+avatarsRouter.delete('/kid/:kid/presets/:id', (req, res) => {
+  const kid = presetKid(req);
+  const p = presetRow(kid, req.params.id);
+  db.prepare('DELETE FROM avatar_presets WHERE id = ?').run(p.id);
+  fs.rmSync(presetFile(p.id), { force: true });
+  res.json(listing(kid.id));
+});
+
+// Put a preset on: its avatar, in its look. A piece that isn't theirs any
+// more (traded in) or that a grown-up hid goes back to the starting one;
+// missing: the names of the ones that aren't theirs.
+avatarsRouter.post('/kid/:kid/presets/:id/wear', (req, res) => {
+  const kid = presetKid(req);
+  const p = presetRow(kid, req.params.id);
+  const a = avatarRow(p.avatar_id);
+  const parts = partsOf(a);
+  const look = cleanLook(parts, JSON.parse(p.look));
+  const missing = [];
+  for (const s of parts?.slots || []) {
+    const o = s.options.find((x) => x.id === look.slots[s.id]);
+    if (!o || req.account.is_parent || hasPiece(kid.id, a.id, parts, s, o)) continue;
+    missing.push(pieceName(parts, o));
+    delete look.slots[s.id];
+  }
+  db.transaction(() => {
+    db.prepare('UPDATE profiles SET avatar_id = ? WHERE id = ?').run(a.id, kid.id);
+    db.prepare(`INSERT INTO avatar_looks (profile_id, avatar_id, look) VALUES (?, ?, ?)
+      ON CONFLICT (profile_id, avatar_id) DO UPDATE SET look = excluded.look`).run(kid.id, a.id, JSON.stringify(look));
+  })();
+  logEvent('avatar preset worn', { kid: kid.id, preset: p.id, avatar: a.id, missing: missing.length || undefined }, req);
+  res.json({ ...listing(kid.id), missing });
+});
+
 // ---------- grown-ups ----------
 
 // Character dances that could be copied over as moves.
@@ -676,6 +828,7 @@ avatarsRouter.post('/moves', requireAdult, upload.array('moves', 60), async (req
         const name = niceName(f.originalname);
         const id = Number(add.run(name, guessKind(name), 'vrma', now()).lastInsertRowid);
         fs.copyFileSync(f.path, moveFile({ id, type: 'vrma' }));
+        markNew('move', id);
         continue;
       }
       const names = /\.glb$/i.test(f.originalname) ? glbAnimations(f.path) : [];
@@ -684,6 +837,7 @@ avatarsRouter.post('/moves', requireAdult, upload.array('moves', 60), async (req
         const id = Number(add.run(name, guessKind(name), 'rig', now()).lastInsertRowid);
         try {
           await processMotion(f.path, moveFile({ id, type: 'rig' }), which);
+          markNew('move', id);
         } catch (e) {
           db.prepare('DELETE FROM avatar_moves WHERE id = ?').run(id);
           failed.push(`${f.originalname}: ${e.message || e}`);
@@ -706,6 +860,7 @@ avatarsRouter.post('/moves/from-dance', requireAdult, (req, res) => {
   const id = Number(db.prepare("INSERT INTO avatar_moves (name, kind, type, version, sort) VALUES (?, 'dance', 'rig', ?, (SELECT COALESCE(MAX(sort), 0) + 1 FROM avatar_moves))")
     .run(d.name, now()).lastInsertRowid);
   fs.copyFileSync(from, moveFile({ id, type: 'rig' }));
+  markNew('move', id);
   res.status(201).json(listing(null));
 });
 
@@ -739,6 +894,7 @@ avatarsRouter.post('/', requireAdult, upload.fields([{ name: 'vrm', maxCount: 1 
     fs.mkdirSync(DIR, { recursive: true });
     const id = Number(db.prepare('INSERT INTO avatars (name, version, sort) VALUES (?, ?, (SELECT COALESCE(MAX(sort), 0) + 1 FROM avatars))').run(name.slice(0, 40), now()).lastInsertRowid);
     fs.copyFileSync(f.path, avatarFile(id));
+    markNew('avatar', id);
     if (z) {
       try {
         warnings = saveParts(id, z.path);
@@ -814,6 +970,7 @@ avatarsRouter.put('/:id/parts/edit', requireAdult, (req, res) => {
           if (shown.default === o.id) throw httpError(400, 'That’s the starting choice: pick another starting choice first');
           if (shown.options.filter((x) => !x.hidden && x.id !== o.id).length < 1) throw httpError(400, `That’s the last piece left in ${shown.label}`);
         }
+        if (!b.hidden && shown.options.find((x) => x.id === o.id)?.hidden) markNew('piece', `${a.id}/${s.id}/${o.id}`);
         at(edits, 'options', s.id, o.id).hidden = !!b.hidden;
       }
       if ('price' in b) {
@@ -893,6 +1050,7 @@ avatarsRouter.put('/:id', requireAdult, (req, res) => {
 avatarsRouter.delete('/:id', requireAdult, (req, res) => {
   const a = db.prepare('SELECT * FROM avatars WHERE id = ?').get(Number(req.params.id));
   if (a) {
+    for (const p of db.prepare('SELECT id FROM avatar_presets WHERE avatar_id = ?').all(a.id)) fs.rmSync(presetFile(p.id), { force: true });
     db.prepare('DELETE FROM avatars WHERE id = ?').run(a.id);
     fs.rmSync(avatarFile(a.id), { force: true });
     fs.rmSync(path.join(PARTS, String(a.id)), { recursive: true, force: true });

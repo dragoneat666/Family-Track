@@ -2,6 +2,7 @@ import { useState } from 'react';
 import Metronome from './Metronome.jsx';
 import PartnerExercise from './PartnerExercise.jsx';
 import { useExercises } from './useExercises.js';
+import { NewMark, useNews, useSeen } from '../news.jsx';
 
 // The metronome is built in; the rest are the exercise partner's own (made
 // by a grown-up under Characters).
@@ -13,6 +14,10 @@ export default function Exercises({ profile, grownUp = false, onExit }) {
   const [open, setOpen] = useState(null);
   const kid = useExercises(profile);
   const partnerExercises = (kid.partner?.exercises || []).filter((e) => e.script.scenes.length);
+
+  // (A grown-up trying them for a kid doesn't use up the kid's marks.)
+  const news = useNews(grownUp ? null : profile);
+  useSeen(news, 'exercise', kid.loaded ? partnerExercises.map((e) => e.id) : null);
 
   if (open === 'metronome') return <Metronome profile={profile} kid={kid} grownUp={grownUp} onExit={() => setOpen(null)} />;
   const exercise = partnerExercises.find((e) => `ex-${e.id}` === open);
@@ -33,6 +38,7 @@ export default function Exercises({ profile, grownUp = false, onExit }) {
         </button>
         {partnerExercises.map((e) => (
           <button key={e.id} className="big-action exercise" onClick={() => setOpen(`ex-${e.id}`)}>
+            {news.isNew('exercise', e.id) && <NewMark corner />}
             <span className="big-emoji">{e.emoji}</span>
             <span className="big-label">{e.name}</span>
             <span className="small">With {kid.partner.name}</span>

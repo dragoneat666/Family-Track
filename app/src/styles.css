@@ -1138,6 +1138,8 @@ input.line-text { font: inherit; padding: 4px 8px; }
 
 /* ---------- Avatars ---------- */
 .big-action.my-avatar { background: linear-gradient(135deg, #4dd0e1, #26a69a); }
+.avatar-screen .build-header { flex-wrap: wrap; gap: 10px; }
+.avatar-screen .build-title { flex: 1 1 5em; }
 .avatar-screen .build-header .btn { white-space: nowrap; }
 .avatar-screen .build-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 520px) { .avatar-screen .btn-words { display: none; } }
@@ -1307,3 +1309,42 @@ input.line-text { font: inherit; padding: 4px 8px; }
 .picture-admin-item { display: flex; flex-direction: column; gap: 6px; padding: 8px; }
 .picture-admin-item > img, .picture-admin-item > .picture-wait { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; }
 .picture-admin-text { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+
+/* ---------- "New" marks (news.jsx) ---------- */
+.new-mark { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 99px; background: #ffe066; color: #7a4b00; font-size: 0.75rem; font-weight: 800; line-height: 1.4; vertical-align: middle; white-space: nowrap; }
+.new-mark.corner { position: absolute; top: 6px; left: 6px; z-index: 1; margin: 0; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); }
+.big-action .new-mark.corner { top: 14px; left: 14px; padding: 5px 14px; font-size: 1.05rem; }
+.char-tile, .bg-tile { position: relative; }
+
+/* ---------- Avatar presets ---------- */
+.preset-note { font-weight: 700; margin: 0; }
+.preset-name input { flex: 1; min-width: 8em; }
+.preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.preset-tile { display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: 16px; border: 3px solid transparent; background: var(--card, rgba(127, 127, 127, 0.12)); }
+.preset-tile.active { border-color: var(--c, #3b82f6); }
+.preset-wear { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 800; cursor: pointer; }
+.preset-wear img, .preset-wear .creator-noimg { width: 100%; height: auto; aspect-ratio: 1; border-radius: 12px; object-fit: contain; background: radial-gradient(circle at 40% 40%, #ffffff, #dfe8ff); font-size: 3rem; }
+.preset-label { overflow-wrap: anywhere; }
+.preset-buttons { justify-content: center; }
+.preset-edit { align-self: flex-start; }
+
+/* ---------- Before a brush ---------- */
+.kid-page.brush-start { height: 100%; }
+.brush-start-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 20px; }
+.brush-start-main.no-avatar { grid-template-columns: minmax(0, 620px); justify-content: center; }
+.brush-start-main .avatar-stage { border-radius: 24px; background: radial-gradient(circle at 40% 40%, #ffffff, #dfe8ff); overflow: hidden; }
+.brush-start-side { display: flex; flex-direction: column; justify-content: center; gap: 16px; min-width: 0; }
+.brush-start-card { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 22px; background: var(--card); box-shadow: 0 3px 12px rgba(0, 0, 0, 0.08); }
+.brush-start-emoji { font-size: 2.4rem; line-height: 1; }
+.brush-start-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.brush-start-text small { color: var(--muted); font-weight: 700; }
+.brush-start-text b { font-size: 1.35rem; line-height: 1.2; overflow-wrap: anywhere; }
+.brush-start-card .btn { flex: none; }
+.brush-go { padding: 22px; border-radius: 26px; font-size: 1.7rem; font-weight: 800; }
+@media (orientation: portrait) {
+  .brush-start-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(180px, 1fr) auto; }
+  .brush-start-main.no-avatar { grid-template-rows: auto; }
+}
+.song-group h4 { margin: 4px 0 8px; }
+.song-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.song-pick { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px; text-align: left; font-size: 1.1rem; }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { money, weekdayOf, dateText, whenText } from './money.js';
 import { scheduleText } from '../reminders/data.js';
+import { NewMark, useNews, useSeen } from '../news.jsx';
 
 // A kid's Chores page: their money, this week's chores (and how many are
 // left), and what they've earned and spent. Only grown-ups check chores off.
@@ -15,6 +16,8 @@ export default function KidChores({ profile, onExit }) {
     api.get(`/api/chores/money/${profile.id}`).then(setHistory).catch(() => {});
   }, [profile.id]);
 
+  const news = useNews(profile);
+  useSeen(news, 'chore', data?.chores.map((c) => c.id));
   const me = data?.kids.find((k) => k.id === profile.id);
 
   return (
@@ -41,7 +44,7 @@ export default function KidChores({ profile, onExit }) {
               const mine = c.kids?.includes(profile.id);
               return (
                 <div key={c.id} className={`kid-chore${left ? '' : ' full'}${c.dueToday ? ' due' : ''}${c.offWeek ? ' off' : ''}`}>
-                  <span className="kid-chore-name">{c.name}</span>
+                  <span className="kid-chore-name">{c.name}{news.isNew('chore', c.id) && <NewMark />}</span>
                   <span className="kid-chore-pay">{money(c.cents)}</span>
                   <span className="kid-chore-left">
                     {c.dueToday && <span className="chore-today">Today!</span>}

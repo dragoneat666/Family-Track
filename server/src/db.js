@@ -802,6 +802,32 @@ const MIGRATIONS = [
   CREATE TABLE pictures_seen (
     profile_id INTEGER PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
     seen_up_to INTEGER NOT NULL DEFAULT 0
+  );`,
+  // 43: avatar presets: an avatar in a look, kept by a kid under a name to
+  // put on again (picture: the version of its picture file, 0 for none).
+  `CREATE TABLE avatar_presets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    avatar_id INTEGER NOT NULL REFERENCES avatars(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    look TEXT NOT NULL,
+    picture INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );`,
+  // 44: the "New" marks (news.js): when a thing became new, and when each kid
+  // last had it in front of them. Starts empty: what's there now isn't new.
+  `CREATE TABLE news (
+    kind TEXT NOT NULL,
+    item TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (kind, item)
+  );
+  CREATE TABLE news_seen (
+    profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    item TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (profile_id, kind, item)
   );`
 ];
 

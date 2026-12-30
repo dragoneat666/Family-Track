@@ -225,7 +225,8 @@ export class AvatarScene {
   // pictures). frame: { nodes: [names] } fits those parts of it (with head:
   // true, only down to the shoulders: a long braid would make the head
   // tiny), { materials: [names] } the meshes showing those materials, 'face'
-  // its head, 'mouth' its mouth and chin. turn: how far it's turned (0 =
+  // its head, 'mouth' its mouth and chin, 'body' all of it (a preset's
+  // picture). turn: how far it's turned (0 =
   // from the front); margin: room around it (1.25 = a quarter of its size).
   // Returns a PNG blob, size × size, see-through behind, or null if there's
   // nothing of that to see.
@@ -253,6 +254,8 @@ export class AvatarScene {
         const [up, across] = frame === 'face' ? [0.05, 0.2] : [0.005, 0.07];
         head.y += up * h;
         box.setFromCenterAndSize(head, new THREE.Vector3(across * h, across * h, 0.1 * h));
+      } else if (frame === 'body') {
+        vrm.scene.traverse((o) => { if (o.isMesh && shown(o)) box.expandByObject(o, true); });
       } else if (frame?.nodes) {
         for (const n of frame.nodes) {
           const o = n && vrm.scene.getObjectByName(n);

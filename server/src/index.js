@@ -26,15 +26,16 @@ import { recipesRouter } from './recipes.js';
 import { mealsRouter } from './meals.js';
 import { choresRouter } from './chores.js';
 import {
-  creditsRouter, creditPlan, creditsOf, streakInfo, nextCreditTime, brushCredits, giveBrushNow, todayProgress, weekFor
+  creditsRouter, creditPlan, creditsOf, streakInfo, nextCreditTime, brushCredits, giveBrushNow, todayProgress, todayItemIds, weekFor
 } from './credits.js';
-import { avatarsRouter, hasAvatars, AVATAR_PALETTES } from './avatars.js';
+import { avatarsRouter, hasAvatars, kidAvatarThings, dropPresets, AVATAR_PALETTES } from './avatars.js';
 import { startBackups } from './backup.js';
 import { logEvent, requestLog } from './log.js';
 import { getWeather, findPlaces, cleanPlace } from './weather.js';
 import { sleepRouter, addBuiltins, makeBuiltins } from './sleep.js';
 import { storiesRouter, storiesAfterRestart, songToM4a } from './stories.js';
 import { picturesRouter } from './pictures.js';
+import { markNew, markSeen, newsFor, NEWS_KINDS } from './news.js';
 
 const VERSION = process.env.APP_VERSION || 'dev';
 const app = express();
@@ -406,32 +407,113 @@ app.get('/api/kids/:id/state', (req, res) => res.json(kidState(Number(req.params
 // turns: a random one this kid hasn't had yet this time round, and when
 // they've had them all, a new round (never the last one again first, unless
 // it's the only song).
-app.get('/api/kids/:id/brush-song', (req, res) => {
-  const p = profileRow(Number(req.params.id));
+function songPool(p) {
   const groupId = kidTheme(p)?.id ?? activeCharacter(p.id)?.group_id ?? null;
   const inGroup = groupId ? db.prepare('SELECT * FROM songs WHERE group_id = ?').all(groupId) : [];
-  const pool = inGroup.length ? groupId : 0;
-  const songs = inGroup.length ? inGroup : db.prepare('SELECT * FROM songs WHERE group_id IS NULL').all();
-  if (!songs.length) {
-    logEvent('brush start', { kid: p.id, theme: groupId ?? 'none', song: 'none' }, req);
-    return res.json({ song: null });
-  }
-  const song = db.transaction(() => {
-    const had = new Set(db.prepare('SELECT song_id FROM song_rotation WHERE profile_id = ? AND pool = ?').all(p.id, pool).map((r) => r.song_id));
-    let left = songs.filter((s) => !had.has(s.id));
-    if (!left.length) {
-      db.prepare('DELETE FROM song_rotation WHERE profile_id = ? AND pool = ?').run(p.id, pool);
-      left = songs;
+  return {
+    groupId,
+    pool: inGroup.length ? groupId : 0,
+    songs: inGroup.length ? inGroup : db.prepare('SELECT * FROM songs WHERE group_id IS NULL').all()
+  };
+}
+const songsHad = (p, pool) => new Set(db.prepare('SELECT song_id FROM song_rotation WHERE profile_id = ? AND pool = ?').all(p.id, pool).map((r) => r.song_id));
+
+// The song that's next in turn (none: undefined). Nothing is written down yet.
+function nextSong(p, { pool, songs }) {
+  const had = songsHad(p, pool);
+  let left = songs.filter((s) => !had.has(s.id));
+  if (!left.length) left = songs;
+  if (left.length > 1) left = left.filter((s) => s.id !== p.last_song_id);
+  return left[Math.floor(Math.random() * left.length)];
+}
+
+// This song is playing: it's had its turn (a kid's own pick from another
+// group has no turn to use up).
+function songPlayed(p, { pool, songs }, song) {
+  db.transaction(() => {
+    if (songs.some((s) => s.id === song.id)) {
+      const had = songsHad(p, pool);
+      if (songs.every((s) => had.has(s.id))) db.prepare('DELETE FROM song_rotation WHERE profile_id = ? AND pool = ?').run(p.id, pool);
+      db.prepare('INSERT OR IGNORE INTO song_rotation (profile_id, pool, song_id) VALUES (?, ?, ?)').run(p.id, pool, song.id);
     }
-    const last = profileRow(p.id).last_song_id;
-    if (left.length > 1) left = left.filter((s) => s.id !== last);
-    const s = left[Math.floor(Math.random() * left.length)];
-    db.prepare('INSERT OR IGNORE INTO song_rotation (profile_id, pool, song_id) VALUES (?, ?, ?)').run(p.id, pool, s.id);
-    db.prepare('UPDATE profiles SET last_song_id = ? WHERE id = ?').run(s.id, p.id);
-    return s;
+    db.prepare('UPDATE profiles SET last_song_id = ? WHERE id = ?').run(song.id, p.id);
   })();
-  logEvent('brush start', { kid: p.id, theme: groupId ?? 'none', song: song.id }, req);
-  res.json({ song: songOut(song) });
+}
+
+// The screen before a brush: the song that's up next, and every song they
+// could pick instead, by group (the group it comes from first, then A to Z,
+// then the ones in no group).
+app.get('/api/kids/:id/brush-plan', (req, res) => {
+  const p = profileRow(Number(req.params.id));
+  const from = songPool(p);
+  const song = nextSong(p, from);
+  const groups = new Map();
+  for (const s of db.prepare('SELECT * FROM songs ORDER BY name COLLATE NOCASE, id').all()) {
+    const key = s.group_id ?? 0;
+    if (!groups.has(key)) groups.set(key, { id: s.group_id ?? null, name: groupName(s.group_id) || 'Other songs', songs: [] });
+    groups.get(key).songs.push(songOut(s));
+  }
+  const rank = (g) => ((g.id ?? 0) === from.pool ? 0 : g.id ? 1 : 2);
+  res.json({ song: song ? songOut(song) : null, groups: [...groups.values()].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)) });
+});
+
+// A brush is starting: its song. ?song=<id>: the one from the screen before
+// (theirs or next in turn); without it (apps before 0.1.69), next in turn.
+app.get('/api/kids/:id/brush-song', (req, res) => {
+  const p = profileRow(Number(req.params.id));
+  const from = songPool(p);
+  const asked = req.query.song ? db.prepare('SELECT * FROM songs WHERE id = ?').get(Number(req.query.song)) : null;
+  const song = asked || nextSong(p, from);
+  if (song) songPlayed(p, from, song);
+  logEvent('brush start', { kid: p.id, theme: from.groupId ?? 'none', song: song?.id ?? 'none' }, req);
+  res.json({ song: song ? songOut(song) : null });
+});
+
+// ---------- the "New" marks (news.js) ----------
+
+// What's new to this kid that they can get to: { items: { <kind>: [ids] },
+// tiles: { <home button>: true } }. Ids are text ('piece':
+// '<avatar>/<slot>/<option>').
+app.get('/api/kids/:id/new', (req, res) => {
+  const p = profileRow(Number(req.params.id));
+  const news = newsFor(p.id);
+  const items = {};
+  const only = (kind, ids) => { items[kind] = ids.map(String).filter((id) => news[kind].has(id)); };
+  const ids = (sql, ...args) => db.prepare(sql).all(...args).map((r) => r.id);
+  only('song', ids('SELECT id FROM songs'));
+  only('songgroup', ids('SELECT id FROM songs WHERE group_id IS NOT NULL'));
+  only('character', db.prepare('SELECT * FROM characters').all().filter(pickable).map((c) => c.id));
+  only('story', ids("SELECT id FROM stories WHERE status = 'ready' AND hidden = 0"));
+  only('sleep', ids('SELECT id FROM sleep_sounds WHERE hidden = 0'));
+  only('chore', ids('SELECT id FROM chores WHERE deleted_at IS NULL'));
+  only('daily', p.is_parent ? [] : todayItemIds(p.id));
+  const ex = exerciseState(p);
+  only('exercise', (ex.partners.find((x) => x.id === ex.partnerId)?.exercises || []).filter((e) => e.script.scenes.length).map((e) => e.id));
+  const av = kidAvatarThings(p.id);
+  only('avatar', av.avatars);
+  only('move', av.moves);
+  only('piece', av.pieces);
+  // Which groups have new songs in them (for the picker of groups).
+  const songGroups = items.songgroup.length
+    ? ids(`SELECT DISTINCT group_id AS id FROM songs WHERE id IN (${items.songgroup.map(() => '?').join(',')})`, ...items.songgroup.map(Number)) : [];
+  const any = (...kinds) => kinds.some((k) => items[k].length > 0);
+  res.json({
+    items,
+    songGroups,
+    tiles: {
+      brush: any('song'), songs: any('songgroup'), credits: any('daily'), avatar: any('avatar', 'move', 'piece'), sleep: any('sleep'),
+      stories: any('story'), characters: any('character'), exercises: any('exercise'), chores: any('chore')
+    }
+  });
+});
+
+// They've had these in front of them: { kind, items: [ids] }.
+app.post('/api/kids/:id/seen', (req, res) => {
+  const p = profileRow(Number(req.params.id));
+  const { kind, items } = req.body || {};
+  if (!NEWS_KINDS.includes(kind) || !Array.isArray(items)) throw httpError(400, 'Seen what?');
+  markSeen(p.id, kind, items.slice(0, 2000).map((i) => String(i).slice(0, 120)));
+  res.json({ ok: true });
 });
 
 // A kid's own brushing settings from tracking checks (see app brush/tuning.js).
@@ -901,6 +983,7 @@ parent.delete('/profiles/:id', (req, res) => {
   const p = profileRow(Number(req.params.id));
   if (p.id === req.account.id) throw httpError(400, "You can't delete the account you're signed in with");
   dropPrivateLists(p.id);
+  dropPresets(p.id);
   db.prepare('DELETE FROM profiles WHERE id = ?').run(p.id);
   res.json({ ok: true });
 });
@@ -1088,6 +1171,14 @@ const songRow = (id) => {
 const songName = (file) => path.basename(file, path.extname(file)).replace(/[_]+/g, ' ')
   .replace(/^\d{1,3}[\s.-]+(?=\S)/, '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Song';
 
+// Something a grown-up changed, marked "New" for the kids by hand: { kind, item }.
+parent.post('/news', (req, res) => {
+  const { kind, item } = req.body || {};
+  if (!NEWS_KINDS.includes(kind) || kind === 'songgroup' || !String(item ?? '')) throw httpError(400, 'Mark what as new?');
+  markNew(kind, String(item).slice(0, 120));
+  res.json({ ok: true });
+});
+
 parent.get('/songs', (req, res) => {
   res.json(db.prepare('SELECT * FROM songs ORDER BY name COLLATE NOCASE, id').all().map(songOut));
 });
@@ -1121,6 +1212,7 @@ parent.post('/songs', songUpload.array('songs', 30), async (req, res) => {
       const id = Number(db.prepare('INSERT INTO songs (name, group_id, ext, version) VALUES (?, ?, ?, ?)')
         .run(r.name, groupId, r.ext, newVersion()).lastInsertRowid);
       moveFile(r.file, songFile({ id, ext: r.ext }));
+      markNew('song', id);
       return songOut(songRow(id));
     }))();
     res.status(201).json(added);
@@ -1203,6 +1295,7 @@ parent.post('/characters', characterUpload, (req, res) => {
     const forDancing = req.body.forDancing === '0' || req.body.forDancing === 'false' ? 0 : 1;
     const id = db.prepare("INSERT INTO characters (name, kind, status, group_id, for_dancing) VALUES (?, 'scene', 'processing', ?, ?)")
       .run(String(req.body.name).trim().slice(0, 60), groupId, forDancing).lastInsertRowid;
+    markNew('character', id);
     cleanupFiles([...pieces, ...(files.rigged || []), ...(files.dances || []), ...(files.exercise || [])]);
     enqueue([() => savePicture(id, files.picture[0])]);
     return res.status(202).json(characterDetail(characterRow(id)));
@@ -1211,6 +1304,7 @@ parent.post('/characters', characterUpload, (req, res) => {
   // A partner-only character has nothing to build, so it's ready straight away.
   const id = db.prepare('INSERT INTO characters (name, kind, status, partner_for_all) VALUES (?, ?, ?, ?)')
     .run(String(req.body.name).trim().slice(0, 60), kind, kind === 'partner' ? 'ready' : 'processing', kind === 'partner' ? 1 : 0).lastInsertRowid;
+  if (kind !== 'partner') markNew('character', id);
   const jobs = [];
   if (kind !== 'partner') {
     jobs.push(...addPieces(id, pieces), () => rebuild(id));
@@ -1310,8 +1404,10 @@ function addExercise(characterId, { name, emoji, copyFrom, starter }) {
   return db.transaction(() => {
     for (const key of linesUsed(script)) addVoiceLine.run(c.id, key, words(key));
     const sort = db.prepare('SELECT COALESCE(MAX(sort), -1) + 1 AS n FROM exercises WHERE character_id = ?').get(c.id).n;
-    return db.prepare('INSERT INTO exercises (character_id, slug, name, emoji, sort, script) VALUES (?, ?, ?, ?, ?, ?)')
+    const id = db.prepare('INSERT INTO exercises (character_id, slug, name, emoji, sort, script) VALUES (?, ?, ?, ?, ?, ?)')
       .run(c.id, slug, cleanWords(name).slice(0, 40) || 'New exercise', String(emoji || '🏃').slice(0, 8), sort, JSON.stringify(script)).lastInsertRowid;
+    markNew('exercise', id);
+    return id;
   })();
 }
 
@@ -1335,6 +1431,7 @@ parent.put('/exercises/:id', (req, res) => {
     'name' in b ? cleanWords(b.name).slice(0, 40) || e.name : e.name,
     'emoji' in b ? String(b.emoji || '').slice(0, 8) || e.emoji : e.emoji,
     json, e.id);
+  if (json !== JSON.stringify(cleanScript(safeJson(e.script)))) markNew('exercise', e.id);
   res.json(characterDetail(characterRow(e.character_id)));
 });
 
